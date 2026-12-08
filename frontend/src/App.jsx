@@ -391,7 +391,7 @@ function App() {
                   onOpenLog={openLog} onOpenTarget={openRecommendationTarget} />
               )}
               {section === 'logs' && (
-                <LogsSection events={enrichedEvents} citations={citations} focusRef={focusRef}
+                <LogsSection dataset={dataset} healthyCounts={bootstrap?.detector?.novelty?.counts} events={enrichedEvents} citations={citations} focusRef={focusRef}
                   playbackTime={currentTimestamp} onStep={stepTime} onSection={setSection} />
               )}
               {section === 'advisor' && (

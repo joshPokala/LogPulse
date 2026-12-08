@@ -42,3 +42,24 @@
   .log-line-main { grid-template-columns: 70px minmax(0, 1fr); }
   .log-detail { padding-left: 14px; }
 }
+
+.kind, .log-tags i.kind { padding: 2px 6px; border-radius: 4px; font-style: normal; font-size: 10px; white-space: nowrap; }
+.kind.failure, .log-tags i.kind.failure { color: #ff8393; background: rgba(255, 100, 124, .14); }
+.kind.warning, .log-tags i.kind.warning { color: #f6b94a; background: rgba(246, 185, 74, .13); }
+.kind.common, .log-tags i.kind.common { color: #b59cff; background: rgba(181, 156, 255, .13); }
+.kind.normal, .log-tags i.kind.normal { color: #8f9db3; background: rgba(143, 157, 179, .12); }
+
+.event-guide { margin-bottom: 14px; }
+.event-guide summary { padding: 12px 14px; color: #d5deec; font-size: 13px; cursor: pointer; }
+.event-guide summary span { margin-left: 10px; color: #66758d; font-size: 11px; }
+.event-guide-scroll { max-height: 280px; overflow: auto; border-top: 1px solid #202a3a; }
+.event-guide table { width: 100%; border-collapse: collapse; font-size: 11px; color: #a7b4c8; }
+.event-guide th { position: sticky; top: 0; padding: 7px 10px; text-align: left; color: #66758d; background: #101724; font-weight: 500; font-size: 10px; }
+.event-guide td { padding: 6px 10px; border-top: 1px solid #172131; vertical-align: top; }
+.event-guide tr.selected { background: rgba(65, 214, 163, .09); }
+.event-guide td button, .log-filter-chip, .event-guide-foot button { padding: 2px 8px; color: #7fb8ff; background: rgba(127, 184, 255, .08); border: 1px solid rgba(127, 184, 255, .22); border-radius: 4px; font-size: 11px; cursor: pointer; }
+.event-guide td button:disabled { color: #66758d; background: transparent; border-color: #273346; cursor: default; }
+.event-guide-foot { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 9px 14px; border-top: 1px solid #202a3a; color: #66758d; font-size: 10px; }
+.log-definition { display: grid; gap: 4px; color: #c3cede; font-size: 11px; }
+.log-definition code { color: #8f9db3; font: 10px 'DM Mono', Consolas, monospace; overflow-wrap: anywhere; }
+.log-definition small { color: #66758d; }
