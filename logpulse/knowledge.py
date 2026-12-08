@@ -76,11 +76,4 @@ FALLBACK = dict(id="UNKNOWN", name="Unrecognised abnormal pattern",
     actions=[A("Escalate to the system owner with the evidence lines attached; compare them with a recent normal session of the same type.", "P2",
                "Gets a human decision without guessing a cause.", "None.", "Owner classifies the pattern; add a knowledge-base rule if it is a fault.")])
 
-# Dependency context taken from product architecture documentation, NOT discovered from the logs.
-DEPENDENCIES = {
- "HDFS": "DataNode depends on network peers in its write pipeline; NameNode (FSNamesystem) tracks block locations.",
- "BGL": "Compute nodes depend on I/O nodes (CIOD) for file and job control; I/O nodes depend on the parallel file system.",
- "Hadoop": "Containers depend on the ApplicationMaster, ResourceManager and HDFS.",
- "OpenStack": "nova-api hands requests to nova-compute, which depends on the hypervisor, image and network services.",
-}
 BY_ID = {r["id"]: r for r in RULES + [FALLBACK]}

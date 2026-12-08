@@ -26,13 +26,15 @@ if upload:
     files = st.sidebar.file_uploader(f"Upload {ds} log files", type=["log", "txt"], accept_multiple_files=True)
     pasted = st.sidebar.text_area("or paste log lines", height=180)
     st.sidebar.caption(f"Lines must be in raw {ds} format. Up to {MAX_LINES:,} lines.")
+    user_context = {"environment": st.sidebar.text_input("Environment (optional)", placeholder="e.g. staging"),
+                    "version": st.sidebar.text_input("Version (optional)", placeholder="e.g. 3.3.6")}
     if st.sidebar.button("Analyse", type="primary"):
         sources = [(f.name, f.getvalue().decode("utf-8", "ignore")) for f in files]
         if pasted.strip(): sources.append(("pasted_log", pasted))
         events, report = parse(ds, sources, store)
         as_of = max(e["session_id"] for e in events) if ds == "BGL" and events else None
         st.session_state.update(key=(root, ds, "upload"), report=report, chat=[],
-                                run=run_pipeline(root, ds, "upload", as_of, events))
+                                run=run_pipeline(root, ds, "upload", as_of, events, user_context))
     if st.session_state.get("key") != (root, ds, "upload"):
         st.info("Upload or paste log lines in the sidebar, then press Analyse.")
         st.stop()
@@ -89,6 +91,11 @@ with tabs[1]:
         c[0].metric("Correlation", inc["correlation_strength"])
         c[1].metric("Sessions", len(inc["sessions"]))
         c[2].metric("Top score", inc["max_score"])
+        st.subheader("Context")
+        st.dataframe(pd.DataFrame(inc["context"]), hide_index=True)
+        if inc["services"]:
+            st.dataframe(pd.DataFrame(inc["services"]), hide_index=True)
+            st.caption("Service roles and dependencies come from product documentation, not from these logs.")
         st.write("**Why linked:** " + "; ".join(inc["correlation_basis"]))
         st.write(f"**Window:** {inc['start']} to {inc['end']}")
         st.write("**Components:** " + (", ".join(inc["components"]) or "unknown"))
@@ -99,8 +106,8 @@ with tabs[1]:
         if inc["timeline"]: st.dataframe(pd.DataFrame(inc["timeline"]), hide_index=True)
         st.subheader("Evidence (ranked by contribution to the score)")
         if inc["evidence"]: st.dataframe(pd.DataFrame(inc["evidence"]), hide_index=True)
-        with st.expander("Context and missing information"):
-            st.json(inc["context"]); st.write(inc["missing_context"])
+        with st.expander("Missing information"):
+            for m in inc["missing_context"]: st.write("- " + m)
 
 with tabs[2]:
     if ds == "HDFS":

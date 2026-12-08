@@ -111,6 +111,20 @@ def test_garbage_input_is_handled(art):
         r = run_pipeline(art, ds, "upload", events=events)
         assert r["status"] == "no data" and not r["errors"]
 
+def test_context_values_carry_their_source():
+    import pandas as pd
+    from logpulse.context import enrich, services
+    ev = pd.DataFrame([dict(session_id="c1", line_no=7,
+                            message="Extract jar:file:/D:/hadoop-2.6.0-localbox/share/hadoop/yarn/hadoop-yarn-common-2.6.0.jar")])
+    env, ver = enrich("Hadoop", ev)
+    assert env.source == "Loghub Hadoop README" and ver.value == "2.6.0" and ver.source == "logs: Hadoop:c1:7"
+    env, ver = enrich("Hadoop", ev, uploaded=True)
+    assert env.value == "unknown"                       # dataset description must not leak onto user logs
+    env, ver = enrich("HDFS", ev, {"environment": "staging", "version": " "}, uploaded=True)
+    assert (env.value, env.source, ver.value) == ("staging", "user provided", "unknown")
+    assert enrich("Hadoop", ev, {"version": "3.0.0"})[1].value == "3.0.0 (the logs say 2.6.0)"
+    assert [s.service for s in services("HDFS", ["dfs.FSNamesystem", "mystery"])] == ["HDFS NameNode", "unmapped"]
+
 SAMPLES = os.getenv("LOGHUB_SAMPLES", "")
 
 @pytest.mark.skipif(not glob.glob(f"{SAMPLES}/*/*_2k.log"), reason="set LOGHUB_SAMPLES to a clone of logpai/loghub")

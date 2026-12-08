@@ -75,7 +75,9 @@ The BGL build also reports "onset only" results: hours with no failure in the pr
 | HDFS | shared DataNode IP, ≤ 10 min apart, event mix ≥ 50% similar | moderate |
 | OpenStack | none (one VM per session) | single-session |
 
-An incident's strength is the weakest link used. Dependency context comes from product documentation and is labelled as such. Environment and version are not in the logs.
+An incident's strength is the weakest link used. 
+
+**Context enrichment** (`logpulse/context.py`, `context_catalog.json`): each incident gets services, environment and version, and each value names its source. Component names are mapped to services, with roles and dependencies taken from product documentation. Environment comes from the Loghub dataset description, or from the user for uploaded logs. Version comes from the user, or from the log text where it is written (Hadoop JAR names); otherwise it is shown as unknown.
 
 ## Other choices
 **Streamlit** over Gradio (weaker for multi-tab dashboards) and FastAPI + frontend (too much work for the deadline). **Knowledge base** over free LLM remediation: auditable and offline. **Storage:** flat JSON and CSV; no database needed for replay.

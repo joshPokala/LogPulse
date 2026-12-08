@@ -36,7 +36,7 @@ Display rules added after seeing these results: a risk level is shown as a warni
 | Requirement | Where | State |
 |---|---|---|
 | Correlate across services and time | `agents/correlation.py` | done, within each system |
-| Enrich with context | incident `context` | partial: version and environment not in data |
+| Enrich with context | `context.py`, Incidents tab | done: service and environment from a catalog; version from logs (Hadoop) or user input, else unknown |
 | Event timeline | Incidents tab | done |
 | Predict incidents | `agents/prediction.py` | HDFS early prediction works modestly; BGL forecast failed |
 | High / Medium / Low risk | all outputs | done |

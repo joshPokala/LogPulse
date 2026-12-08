@@ -42,6 +42,17 @@ class TimelineItem(BaseModel):
     count: int
     ref: str
 
+class ContextItem(BaseModel):
+    field: str
+    value: str
+    source: str                   # logs / catalog document / user provided / unknown
+
+class ServiceContext(BaseModel):
+    service: str
+    role: str
+    depends_on: str               # from product documentation, not observed in the logs
+    components: list[str]
+
 class Incident(BaseModel):
     incident_id: str
     dataset: str
@@ -57,7 +68,8 @@ class Incident(BaseModel):
     pattern_ids: list[str]
     hypotheses: list[str]
     evidence: list[Evidence]
-    context: dict[str, str]
+    context: list[ContextItem]
+    services: list[ServiceContext]
     missing_context: list[str]
     max_score: float
 

@@ -1,0 +1,42 @@
+{
+  "HDFS": {
+    "environment": "Research capture: HDFS in a private cloud running benchmark workloads (not production)",
+    "environment_source": "Loghub HDFS README",
+    "version_pattern": null,
+    "services": [
+      {"components": "dfs\\.(DataNode.*|DataBlockScanner|FSDataset)", "service": "HDFS DataNode", "role": "Stores and transfers data blocks", "depends_on": "Peer DataNodes in the write pipeline; NameNode"},
+      {"components": "dfs\\.FSNamesystem", "service": "HDFS NameNode", "role": "Tracks files and block locations", "depends_on": "Block reports from DataNodes"}
+    ]
+  },
+  "BGL": {
+    "environment": "BlueGene/L supercomputer at Lawrence Livermore National Labs",
+    "environment_source": "Loghub BGL README",
+    "version_pattern": null,
+    "services": [
+      {"components": "KERNEL", "service": "Node kernel", "role": "Operating system on compute and I/O nodes", "depends_on": "I/O nodes (CIOD) for file and job control; parallel file system"},
+      {"components": "APP", "service": "Job runtime", "role": "Loads and runs user jobs", "depends_on": "I/O nodes (CIOD); parallel file system"},
+      {"components": "HARDWARE", "service": "Hardware", "role": "Reports physical faults", "depends_on": "Node cards, power, cooling"},
+      {"components": "MMCS|CMCS|BGLMASTER|MONITOR|DISCOVERY", "service": "Control and monitoring system", "role": "Manages and watches the machine", "depends_on": "Service node and control network"}
+    ]
+  },
+  "Hadoop": {
+    "environment": "Research cluster: five machines, 46 cores (not production)",
+    "environment_source": "Loghub Hadoop README",
+    "version_pattern": "hadoop-[a-z-]*?(\\d+\\.\\d+\\.\\d+(?:-SNAPSHOT)?)\\.jar",
+    "services": [
+      {"components": "MRAppMaster|RMContainerAllocator|RMContainerRequestor|RMProxy|TaskAttemptImpl|TaskImpl|JobImpl|TaskAttemptListenerImpl|ContainerLauncherImpl|ContainerManagementProtocolProxy|JobHistoryEventHandler|JobHistoryUtils|CommitterEventHandler|DefaultSpeculator|TaskHeartbeatHandler|MRClientService", "service": "MapReduce ApplicationMaster", "role": "Schedules and tracks a job's tasks", "depends_on": "YARN ResourceManager and NodeManagers; HDFS"},
+      {"components": "YarnChild|Task|MapTask|ReduceTask|Merger|Fetcher|FileOutputCommitter|ProcfsBasedProcessTree", "service": "MapReduce task", "role": "Runs map and reduce work in a container", "depends_on": "ApplicationMaster; HDFS; local disk"},
+      {"components": "DFSClient|LeaseRenewer|BlockReaderFactory", "service": "HDFS client", "role": "Reads and writes files from the job", "depends_on": "HDFS NameNode and DataNodes"},
+      {"components": "Client|Server|AbstractService|CompositeService|AsyncDispatcher|CallQueueManager|HttpRequestLog|HttpServer2|WebApps|MetricsConfig|MetricsSystemImpl|RackResolver|RpcServerFactoryPBImpl|YarnUncaughtExceptionHandler|deprecation|log", "service": "Hadoop shared libraries", "role": "Networking, web, metrics and service plumbing", "depends_on": "Network connectivity between cluster nodes"}
+    ]
+  },
+  "OpenStack": {
+    "environment": "Research deployment on CloudLab (not production)",
+    "environment_source": "Loghub OpenStack README",
+    "version_pattern": null,
+    "services": [
+      {"components": "nova\\.(compute|virt)\\..*", "service": "nova-compute", "role": "Creates and manages virtual machines on a host", "depends_on": "Hypervisor, image and network services"},
+      {"components": "nova\\.(api|osapi_compute)\\..*", "service": "nova-api", "role": "Accepts compute requests", "depends_on": "nova-compute"}
+    ]
+  }
+}

@@ -2,7 +2,8 @@
 import hashlib, re
 from datetime import datetime
 from ..config import BGL_MERGE_GAP_H, HDFS_LINK_JACCARD, HDFS_LINK_SECONDS
-from ..knowledge import DEPENDENCIES, FALLBACK, RULES
+from ..context import enrich, services
+from ..knowledge import FALLBACK, RULES
 from ..schemas import Incident, TimelineItem
 from .anomaly import ref
 
@@ -39,7 +40,7 @@ def match_rules(ds, evidence):
         if ev: hits.append((r, sum(e.count for e in ev), sum(max(e.weight, 0) for e in ev)))
     return [h[0] for h in sorted(hits, key=lambda h: (h[2], h[1]), reverse=True)]
 
-def run(ds, anomalies, events):
+def run(ds, anomalies, events, user_context=None, uploaded=False):
     alerts = sorted([a for a in anomalies if a.alert], key=lambda a: a.start or "")
     info = {}
     for a in alerts:
@@ -81,6 +82,12 @@ def run(ds, anomalies, events):
         res = sorted(set().union(*(info[a.session_id]["res"] for a in sess)))
         comps = sorted({c for a in sess for c in info[a.session_id]["g"].component if c})
         starts = [a.start for a in sess if a.start]; ends = [a.end for a in sess if a.end]
+        # a Hadoop job writes its version in one container, so look across the whole application
+        related = events.session_id.isin([a.session_id for a in sess])
+        if ds == "Hadoop":
+            related |= events.resource_id.isin(res)
+        context = enrich(ds, events[related], user_context, uploaded)
+        missing = [f"No {c.field} information" for c in context if c.value == "unknown"]
         key = f"{ds}|{'|'.join(sorted(a.session_id for a in sess))}"
         incidents.append(Incident(
             incident_id=f"INC-{ds[:3].upper()}-{hashlib.sha1(key.encode()).hexdigest()[:6]}",
@@ -90,9 +97,8 @@ def run(ds, anomalies, events):
             correlation_basis=sorted({r[1] for r in mine})[:8] or ["no other flagged session met the linking rules"],
             pattern=rules[0]["name"], pattern_ids=[r["id"] for r in rules[:3]],
             hypotheses=[r["hypothesis"] for r in rules[:3]], evidence=evidence[:8],
-            context={"environment": "historical research cluster (Loghub)", "service": ", ".join(comps[:6]) or "unknown",
-                     "version": "unknown - not present in logs", "dependency (documented, not observed)": DEPENDENCIES[ds]},
-            missing_context=["No deployment/version metadata", "No CPU, memory or latency metrics",
-                             "Correlation is co-occurrence, it does not prove cause"],
+            context=context, services=services(ds, comps),
+            missing_context=missing + ["No deployment history", "No CPU, memory or latency metrics",
+                                       "Correlation is co-occurrence, it does not prove cause"],
             max_score=max(a.model_score for a in sess)))
     return sorted(incidents, key=lambda i: (-i.max_score, -len(i.sessions)))

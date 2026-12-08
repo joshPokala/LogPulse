@@ -11,6 +11,7 @@ class State(TypedDict, total=False):
     scope: str
     as_of: Optional[str]
     events: Optional[list[dict]]      # pasted/uploaded rows; None = read the prepared scenario
+    user_context: Optional[dict]      # environment / version typed by the user
     n_events: int
     anomalies: list[dict]
     incidents: list[dict]
@@ -60,7 +61,8 @@ def anomaly_node(state):
 
 def correlation_node(state):
     store, ev = _events(state)
-    inc = correlation.run(state["dataset"], [Anomaly(**a) for a in state["anomalies"]], ev)
+    inc = correlation.run(state["dataset"], [Anomaly(**a) for a in state["anomalies"]], ev,
+                          state.get("user_context"), uploaded=state.get("events") is not None)
     return {"incidents": [i.model_dump() for i in inc]}, f"{len(inc)} incident(s): " + ", ".join(i.incident_id for i in inc[:5])
 
 def prediction_node(state):
@@ -107,7 +109,7 @@ def build_graph():
     g.add_edge("report", END)
     return g.compile()
 
-def run_pipeline(artifacts, dataset, scope, as_of=None, events=None):
-    base = dict(events=events, artifacts=artifacts, dataset=dataset, scope=scope, as_of=as_of, anomalies=[], incidents=[],
+def run_pipeline(artifacts, dataset, scope, as_of=None, events=None, user_context=None):
+    base = dict(events=events, user_context=user_context,artifacts=artifacts, dataset=dataset, scope=scope, as_of=as_of, anomalies=[], incidents=[],
                 predictions=[], recommendations=[], trace=[], errors=[])
     return build_graph().invoke(base)
