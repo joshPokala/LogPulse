@@ -112,6 +112,8 @@ class Handler(BaseHTTPRequestHandler):
             as_of = max(e["session_id"] for e in events) if dataset == "BGL" else None
             run = run_pipeline(ROOT, dataset, "upload", as_of, events)
             event_rows = pd.DataFrame(events)
+            source = upload_text.splitlines()
+            event_rows["raw"] = [source[n - 1] for n in event_rows.line_no]
             scenario = {"id": "upload", "title": "Uploaded logs", "how_selected": "User-provided log file"}
             upload_report = report
         else:
@@ -127,7 +129,7 @@ class Handler(BaseHTTPRequestHandler):
             upload_report = None
 
         columns = ["scope", "dataset", "session_id", "timestamp", "last_timestamp", "component",
-                   "level", "event_id", "resource_id", "message", "count", "line_no"]
+                   "level", "event_id", "resource_id", "message", "count", "line_no", "raw"]
         event_rows = event_rows.reindex(columns=columns).fillna("")
         events = event_rows.to_dict(orient="records")
         return self.send_json(200, {

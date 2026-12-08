@@ -5,6 +5,8 @@ import {
   FileText, Gauge, GitBranch, Layers3, Menu, Pause, Play, Radio, Search, Send,
   Shield, ShieldAlert, Sparkles, Terminal, X, Zap,
 } from 'lucide-react'
+import { LogRefs, LogsSection } from './Logs'
+import { citationsByRef } from './logRefs'
 import './App.css'
 
 const ActivityChart = lazy(() => import('./Charts').then((module) => ({ default: module.ActivityChart })))
@@ -12,6 +14,7 @@ const RiskGauge = lazy(() => import('./Charts').then((module) => ({ default: mod
 const API = '/api'
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: Gauge },
+  { id: 'logs', label: 'Logs', icon: Terminal },
   { id: 'incidents', label: 'Incidents', icon: ShieldAlert },
   { id: 'predictions', label: 'Predictions', icon: Activity },
   { id: 'actions', label: 'Recommendations', icon: Zap },
@@ -62,6 +65,7 @@ function App() {
   const [uploadText, setUploadText] = useState('')
   const [uploadName, setUploadName] = useState('uploaded.log')
   const [mobileNav, setMobileNav] = useState(false)
+  const [focusRef, setFocusRef] = useState(null)
   const fileInput = useRef(null)
 
   const loadReplay = useCallback(async (ds, scenario, upload) => {
@@ -85,6 +89,7 @@ function App() {
       }
       setPlayerIndex(0)
       setAdvisorMessages([])
+      setFocusRef(null)
     } catch (e) {
       setError(e.message)
       setPayload(null)
@@ -125,6 +130,9 @@ function App() {
       ? (anomalyBySession.get(e.session_id).alert ? 'Anomaly' : 'Normal')
       : 'Unscored',
   })), [events, anomalyBySession])
+  const citations = useMemo(() => citationsByRef(run), [run])
+  const openLog = (ref) => { setFocusRef(ref); setSection('logs') }
+  const stepTime = (delta) => { setPlaying(false); setPlayerIndex((i) => Math.min(Math.max(0, i + delta), Math.max(0, timeline.length - 1))) }
   const timeline = useMemo(() => [...new Set(enrichedEvents.map((e) => e.timestamp).filter(Boolean))].sort(), [enrichedEvents])
   const timelineLength = timeline.length
   useEffect(() => {
@@ -247,7 +255,7 @@ function App() {
         <div className="nav-label">PLATFORM</div>
         <nav className="nav-list" aria-label="Main navigation">
           {NAV_ITEMS.map(({ id, label, icon: Icon }) => (
-            <button key={id} className={`nav-item ${section === id ? 'active' : ''}`} onClick={() => { setSection(id); setMobileNav(false) }}>
+            <button key={id} className={`nav-item ${section === id ? 'active' : ''}`} onClick={() => { setFocusRef(null); setSection(id); setMobileNav(false) }}>
               <Icon size={17} strokeWidth={1.8} /><span>{label}</span>
               {id === 'incidents' && alerts.length > 0 && <span className="nav-count">{alerts.length}</span>}
             </button>
@@ -327,12 +335,16 @@ function App() {
                   playerIndex={playerIndex} setPlayerIndex={setPlayerIndex} currentTimestamp={currentTimestamp}
                   playing={playing} setPlaying={setPlaying} currentEvents={currentEvents} filteredEvents={filteredEvents}
                   eventFilter={eventFilter} setEventFilter={setEventFilter} search={search} setSearch={setSearch}
-                  run={run} onSection={setSection} scenario={currentScenario}
+                  run={run} onSection={setSection} scenario={currentScenario} onOpenLog={openLog}
                 />
               )}
-              {section === 'incidents' && <IncidentsSection incidents={run.incidents || []} anomalies={anomalies} />}
-              {section === 'predictions' && <PredictionsSection predictions={run.predictions || []} dataset={dataset} />}
-              {section === 'actions' && <ActionsSection recommendations={run.recommendations || []} />}
+              {section === 'incidents' && <IncidentsSection incidents={run.incidents || []} anomalies={anomalies} onOpenLog={openLog} />}
+              {section === 'predictions' && <PredictionsSection predictions={run.predictions || []} dataset={dataset} onOpenLog={openLog} />}
+              {section === 'actions' && <ActionsSection recommendations={run.recommendations || []} onOpenLog={openLog} />}
+              {section === 'logs' && (
+                <LogsSection events={enrichedEvents} citations={citations} focusRef={focusRef}
+                  playbackTime={currentTimestamp} onStep={stepTime} onSection={setSection} />
+              )}
               {section === 'advisor' && (
                 <AdvisorSection messages={advisorMessages} question={advisorQuestion} setQuestion={setAdvisorQuestion}
                   onSubmit={submitAdvisor} loading={advisorLoading} />
@@ -377,7 +389,7 @@ function App() {
 function OverviewSection(props) {
   const { overview, metrics, anomalies, alerts, riskData, trend, playerIndex,
     setPlayerIndex, currentTimestamp, playing, setPlaying, currentEvents, filteredEvents, eventFilter,
-    setEventFilter, search, setSearch, run, onSection, scenario } = props
+    setEventFilter, search, setSearch, run, onSection, scenario, onOpenLog } = props
   const detector = metrics.detector || {}
   const totalLogs = anomalies.reduce((sum, item) => sum + (Number(item.total_logs) || 0), 0)
   const medianScore = anomalies.length ? [...anomalies].sort((a, b) => a.model_score - b.model_score)[Math.floor(anomalies.length / 2)].model_score : null
@@ -482,7 +494,7 @@ function OverviewSection(props) {
         <section className="panel sessions-panel">
           <div className="aside-panel-title"><div><div className="section-overline">HIGHEST SCORES</div><h3>Sessions to review</h3></div><button className="tiny-link" onClick={() => onSection('incidents')}>All <ArrowRight size={12} /></button></div>
           {sessions.length ? <div className="session-list">{sessions.map((item) => (
-            <div className="session-item" key={item.session_id}>
+            <div className={`session-item ${item.evidence?.[0] ? 'clickable' : ''}`} key={item.session_id} title={item.evidence?.[0] ? 'Open its strongest log line' : undefined} onClick={() => item.evidence?.[0] && onOpenLog(item.evidence[0].ref)}>
               <span className={`risk-indicator ${item.risk_level.toLowerCase()}`} />
               <div className="session-item-copy"><strong>{item.session_id}</strong><span>{nf.format(item.total_logs)} log lines · {item.unique_events} event types</span></div>
               <div className="session-score"><strong>{scoreLabel(item.model_score)}</strong><span>{item.risk_level}</span></div>
@@ -515,7 +527,7 @@ function MetricCard({ label, value, meta, icon: Icon, tone, trend }) {
   return <div className="metric-card"><div className="metric-top"><span>{label}</span><span className={`metric-icon ${tone}`}><Icon size={16} /></span></div><div className="metric-value">{value}</div><div className="metric-bottom"><span>{meta}</span><span className={`metric-trend ${tone}`}>{tone === 'red' ? <ArrowUpRight size={12} /> : tone === 'green' ? <ArrowDownRight size={12} /> : null}{trend}</span></div></div>
 }
 
-function IncidentsSection({ incidents, anomalies }) {
+function IncidentsSection({ incidents, anomalies, onOpenLog }) {
   const [selected, setSelected] = useState(0)
   const incident = incidents[selected]
   return (
@@ -528,7 +540,7 @@ function IncidentsSection({ incidents, anomalies }) {
             <div className="incident-title-row"><div><div className="section-overline">{incident.incident_id} · {incident.correlation_strength?.toUpperCase()} CORRELATION</div><h2>{incident.pattern}</h2></div><span className="status-tag anomaly"><i />High signal</span></div>
             <p className="incident-summary">{incident.correlation_basis?.join(' · ') || 'Related sessions in this replay.'}</p>
             <div className="incident-metrics"><MiniFact label="Sessions" value={incident.sessions.length} /><MiniFact label="Components" value={incident.components?.length || '—'} /><MiniFact label="Peak score" value={scoreLabel(incident.max_score)} /></div>
-            <div className="detail-block"><div className="detail-heading">EVIDENCE TIMELINE <span>{incident.timeline?.length || 0} events</span></div><div className="timeline-list">{(incident.timeline || []).slice(0, 10).map((item, index) => <div className="timeline-row" key={`${item.ref}-${index}`}><span className="timeline-marker" /><span className="timeline-time">{shortTime(item.timestamp)}</span><span className="timeline-body"><strong>{item.component || item.event_id}</strong><small>{item.message}</small></span><span className="timeline-count">×{item.count}</span></div>)}</div></div>
+            <div className="detail-block"><div className="detail-heading">EVIDENCE TIMELINE <span>{incident.timeline?.length || 0} events</span></div><div className="timeline-list">{(incident.timeline || []).slice(0, 10).map((item, index) => <div className="timeline-row" key={`${item.ref}-${index}`}><span className="timeline-marker" /><span className="timeline-time">{shortTime(item.timestamp)}</span><span className="timeline-body"><strong>{item.component || item.event_id}</strong><small>{item.message}</small><LogRefs refs={[item.ref]} onOpen={onOpenLog} /></span><span className="timeline-count">×{item.count}</span></div>)}</div></div>
             <div className="detail-block"><div className="detail-heading">UNCONFIRMED HYPOTHESES</div>{(incident.hypotheses || []).map((hypothesis, index) => <div className="hypothesis" key={index}><CircleHelp size={14} /><span>{hypothesis}</span></div>)}</div>
             <div className="detail-block"><div className="detail-heading">RELATED SESSIONS</div><div className="session-chip-list">{incident.sessions.map((id) => { const anomaly = anomalies.find((item) => item.session_id === id); return <span className="session-chip" key={id}><i className={`risk-indicator ${(anomaly?.risk_level || 'low').toLowerCase()}`} />{id}<b>{scoreLabel(anomaly?.model_score)}</b></span> })}</div></div>
           </div>
@@ -538,13 +550,13 @@ function IncidentsSection({ incidents, anomalies }) {
   )
 }
 
-function PredictionsSection({ predictions, dataset }) {
-  return <div className="section-layout"><div className="section-intro"><div><div className="section-overline">FORWARD-LOOKING SIGNALS</div><h2>Risk predictions</h2><p>Predictions are presented with method, horizon, evidence, and confidence context.</p></div><span className="range-pill">{predictions.length} signals</span></div>{dataset === 'HDFS' && <div className="info-banner"><Activity size={16} /> HDFS predictions read each block's early events. Detection uses the completed block.</div>}{predictions.length ? <div className="prediction-grid">{predictions.map((item) => <article className="panel prediction-card" key={item.prediction_id}><div className="prediction-card-top"><span className={`risk-pill ${item.risk_level.toLowerCase()}`}>{item.risk_level} risk</span><span className="prediction-kind">{item.kind?.replaceAll('_', ' ')}</span></div><h3>{item.resource}</h3><div className="prediction-failure">{item.failure_type}</div><div className="prediction-facts"><MiniFact label="Horizon" value={item.horizon} /><MiniFact label="Confidence" value={item.confidence} /></div>{item.risk_score != null && <div className="prediction-score"><span>Model score · not a probability</span><strong>{scoreLabel(item.risk_score)}</strong></div>}{item.factors?.length > 0 && <div className="factor-list">{item.factors.slice(0, 3).map((factor, index) => <div key={index}><span className="factor-dot" />{factor}</div>)}</div>}{item.evidence?.length > 0 && <div className="prediction-evidence"><Terminal size={13} />{item.evidence[0]}</div>}</article>)}</div> : <EmptyState icon={Activity} title="No prediction signals" text="No prediction was produced for this replay." />}</div>
+function PredictionsSection({ predictions, dataset, onOpenLog }) {
+  return <div className="section-layout"><div className="section-intro"><div><div className="section-overline">FORWARD-LOOKING SIGNALS</div><h2>Risk predictions</h2><p>Predictions are presented with method, horizon, evidence, and confidence context.</p></div><span className="range-pill">{predictions.length} signals</span></div>{dataset === 'HDFS' && <div className="info-banner"><Activity size={16} /> HDFS predictions read each block's early events. Detection uses the completed block.</div>}{predictions.length ? <div className="prediction-grid">{predictions.map((item) => <article className="panel prediction-card" key={item.prediction_id}><div className="prediction-card-top"><span className={`risk-pill ${item.risk_level.toLowerCase()}`}>{item.risk_level} risk</span><span className="prediction-kind">{item.kind?.replaceAll('_', ' ')}</span></div><h3>{item.resource}</h3><div className="prediction-failure">{item.failure_type}</div><div className="prediction-facts"><MiniFact label="Horizon" value={item.horizon} /><MiniFact label="Confidence" value={item.confidence} /></div>{item.risk_score != null && <div className="prediction-score"><span>Model score · not a probability</span><strong>{scoreLabel(item.risk_score)}</strong></div>}{item.factors?.length > 0 && <div className="factor-list">{item.factors.slice(0, 3).map((factor, index) => <div key={index}><span className="factor-dot" />{factor}</div>)}</div>}{item.evidence?.slice(0, 3).map((text, index) => <div className="prediction-evidence factor-line" key={index}><span>{text}</span><LogRefs refs={[item.evidence_refs?.[index]]} onOpen={onOpenLog} /></div>)}</article>)}</div> : <EmptyState icon={Activity} title="No prediction signals" text="No prediction was produced for this replay." />}</div>
 }
 
-function ActionsSection({ recommendations }) {
+function ActionsSection({ recommendations, onOpenLog }) {
   const priorityClass = (value) => value?.toLowerCase() || 'p3'
-  return <div className="section-layout"><div className="section-intro"><div><div className="section-overline">HUMAN-APPROVED OPERATIONS</div><h2>Recommended actions</h2><p>Evidence-linked guidance only. LogPulse never executes operational commands.</p></div><span className="range-pill">{recommendations.length} recommendations</span></div>{recommendations.length ? <div className="action-list">{recommendations.map((item) => <article className="panel action-card" key={item.recommendation_id}><div className={`priority-block ${priorityClass(item.priority)}`}><span>{item.priority}</span><small>PRIORITY</small></div><div className="action-main"><div className="action-title-row"><h3>{item.action}</h3><span className="approval-pill"><Shield size={12} />{item.needs_human_approval ? 'Approval required' : 'Review before action'}</span></div><p>{item.reason}</p><div className="action-meta"><span>INCIDENT <b>{item.incident_id}</b></span><span>EVIDENCE <b>{item.evidence_strength}</b></span><span>RECOVERY <b>{item.expected_recovery_time}</b></span></div><div className="action-details"><div><strong>Suspected cause</strong><span>{item.suspected_cause}</span></div><div><strong>Verify</strong><span>{item.verification}</span></div></div></div><ArrowRight size={16} className="action-arrow" /></article>)}</div> : <EmptyState icon={Zap} title="No action recommended" text="Nothing is above the action thresholds. Continue monitoring this system." />}</div>
+  return <div className="section-layout"><div className="section-intro"><div><div className="section-overline">HUMAN-APPROVED OPERATIONS</div><h2>Recommended actions</h2><p>Evidence-linked guidance only. LogPulse never executes operational commands.</p></div><span className="range-pill">{recommendations.length} recommendations</span></div>{recommendations.length ? <div className="action-list">{recommendations.map((item) => <article className="panel action-card" key={item.recommendation_id}><div className={`priority-block ${priorityClass(item.priority)}`}><span>{item.priority}</span><small>PRIORITY</small></div><div className="action-main"><div className="action-title-row"><h3>{item.action}</h3><span className="approval-pill"><Shield size={12} />{item.needs_human_approval ? 'Approval required' : 'Review before action'}</span></div><p>{item.reason}</p><div className="action-meta"><span>INCIDENT <b>{item.incident_id}</b></span><span>EVIDENCE <b>{item.evidence_strength}</b></span><span>RECOVERY <b>{item.expected_recovery_time}</b></span></div><div className="action-details"><div><strong>Suspected cause</strong><span>{item.suspected_cause}</span></div><div><strong>Verify</strong><span>{item.verification}</span></div></div><div className="evidence-lines">LOG LINES <LogRefs refs={item.evidence_refs} onOpen={onOpenLog} /></div></div><ArrowRight size={16} className="action-arrow" /></article>)}</div> : <EmptyState icon={Zap} title="No action recommended" text="Nothing is above the action thresholds. Continue monitoring this system." />}</div>
 }
 
 function AdvisorSection({ messages, question, setQuestion, onSubmit, loading }) {

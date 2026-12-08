@@ -5,6 +5,7 @@ from ..config import BAD_LEVELS
 from ..features import HOUR_KEYS, forecast_matrix, hour_stats
 from ..models import level, score_linear, sigmoid
 from ..schemas import Prediction
+from .anomaly import ref
 
 FMT = "%Y-%m-%d %H:%M:%S"
 
@@ -62,7 +63,9 @@ def bgl_forecast(store, events, as_of):
         horizon=f"next {fc['horizon_h']} hours after {end + timedelta(hours=1):%Y-%m-%d %H:00}",
         as_of=(end + timedelta(hours=1)).strftime(FMT), risk_score=round(p, 4), risk_level=lvl,
         confidence=confidence(fc["bands"], lvl), factors=factors or ["no feature pushes the score up"],
-        evidence=[f"{c} x {m}" for m, c in top.items()], model_id=fc["model_id"])]
+        evidence=[f"{c} x {m}" for m, c in top.items()],
+        evidence_refs=[ref("BGL", next(recent[recent.message == m].itertuples())) for m in top.index],
+        model_id=fc["model_id"])]
 
 def hdfs_early(store, events):
     early = store.json("HDFS", "early")
@@ -79,7 +82,7 @@ def hdfs_early(store, events):
         p = float(sigmoid(early["linear"]["intercept"] + sum(w.get(n, 0) * v for n, v in x.items())))
         lvl = usable_level(early["bands"], level(p, early["threshold"], early["medium"]))
         top = sorted(((w.get("ev:" + e, 0) * np.log1p(c), e) for e, c in counts.items()), reverse=True)[:3]
-        msg = {e: pre[pre.event_id == e].message.iloc[0] for _, e in top}
+        first = {e: next(pre[pre.event_id == e].itertuples()) for _, e in top}
         out.append(Prediction(
             prediction_id=f"PRED-HDFS-{sid}", dataset="HDFS", resource=sid,
             kind="early_session_classification" if early["validated"] else "experimental_model",
@@ -88,7 +91,8 @@ def hdfs_early(store, events):
             as_of=pre.timestamp.iloc[-1], risk_score=round(p, 4), risk_level=lvl,
             confidence=confidence(early["bands"], level(p, early["threshold"], early["medium"])),
             factors=[f"{e} x{counts[e]} (weight {c:+.2f})" for c, e in top if c > 0] or ["no early event raises risk"],
-            evidence=[msg[e] for c, e in top if c > 0], model_id=early["model_id"]))
+            evidence=[first[e].message for c, e in top if c > 0],
+            evidence_refs=[ref("HDFS", first[e]) for c, e in top if c > 0], model_id=early["model_id"]))
     if not early["validated"]:
         for p in out: p.risk_level, p.confidence = "Unknown", NOT_RATED
     return sorted(out, key=lambda p: -p.risk_score) or [_none("HDFS", "blocks", f"no block has more than {k} events")]
@@ -103,13 +107,15 @@ def heuristic(ds, events):
         n_retry = int(retry["count"].sum())
         if not (bad or n_retry): continue
         lvl = "Medium" if n_retry >= 3 or bad >= 10 else "Low"
+        cited = list((retry if len(retry) else g[g.level.isin(BAD_LEVELS)]).head(3).itertuples())
         out.append(Prediction(
             prediction_id=f"PRED-{ds}-{sid}", dataset=ds, resource=sid, kind="heuristic",
             failure_type="possible job/instance degradation", horizon="not defined",
             as_of=g.last_timestamp.max() or None, risk_score=None, risk_level=lvl,
             confidence="unknown - rule based, not validated",
             factors=[f"{bad} warning/error lines", f"{n_retry} retry/timeout lines"],
-            evidence=list(retry.message.head(3)), model_id="rule-retry-severity-v1"))
+            evidence=[r.message for r in cited], evidence_refs=[ref(ds, r) for r in cited],
+            model_id="rule-retry-severity-v1"))
     out.sort(key=lambda p: p.risk_level != "Medium")
     return out or [_none(ds, "sessions", "no warnings, errors or retries to reason about")]
 

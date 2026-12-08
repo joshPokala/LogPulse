@@ -88,6 +88,7 @@ class Prediction(BaseModel):
     confidence: str               # observed held-out hit rate for this risk level, or why unknown
     factors: list[str]
     evidence: list[str]
+    evidence_refs: list[str] = Field(default_factory=list)  # log line behind each evidence entry
     model_id: str
 
 class Recommendation(BaseModel):

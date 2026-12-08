@@ -24,7 +24,7 @@ def _hadoop(name, lines):
     app = f"application_{m.group(1)}_{m.group(2)}" if m else "uploaded_job"
     session = re.sub(r"\.(log|txt)$", "", name)
     ts, comp = "", ""
-    for n, line in enumerate(lines, 1):
+    for n, line in lines:
         h = HADOOP_LINE.match(line)
         if h:
             ts, level, comp, msg = h.group(1), h.group(2), h.group(3).split(".")[-1], h.group(4)
@@ -43,14 +43,15 @@ def parse(ds, sources, store):
     rows, read, skipped, unknown = [], 0, 0, 0
     match = _hdfs_match(store) if ds == "HDFS" else None
     for name, text in sources:
-        lines = [l for l in text.splitlines() if l.strip()][:MAX_LINES - read]
+        # keep each line's real position in the file, so a citation points at the right line
+        lines = [(n, l) for n, l in enumerate(text.splitlines(), 1) if l.strip()][:MAX_LINES - read]
         read += len(lines)
         if ds == "Hadoop":
             for e in _hadoop(name, lines):
                 if e: rows.append(e)
                 else: skipped += 1
             continue
-        for n, line in enumerate(lines, 1):
+        for n, line in lines:
             if ds == "HDFS":
                 e = parse_hdfs(line)
                 if not e or not e["blocks"]:
