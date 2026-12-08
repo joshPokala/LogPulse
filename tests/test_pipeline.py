@@ -90,6 +90,27 @@ def test_weak_risk_bands_are_not_warnings():
     bands = {"High": {"n": 727, "hits": 391}, "Medium": {"n": 154016, "hits": 1637}, "Low": {"n": 16279, "hits": 198}}
     assert usable_level(bands, "High") == "High" and usable_level(bands, "Medium") == "Low"
 
+def test_pasted_logs_run_through_the_agents(art):
+    from logpulse.upload import parse
+    s = Store(art)
+    ev = s.events("HDFS", "known_failure")
+    sid = ev.session_id.iloc[0]
+    text = "\n".join(f"{r.timestamp[2:4]}{r.timestamp[5:7]}{r.timestamp[8:10]} {r.timestamp[11:].replace(':', '')} 1 {r.level} {r.component}: {r.message}"
+                     for r in ev[ev.session_id == sid].itertuples())
+    events, rep = parse("HDFS", [("x", text + "\nnot a log line")], s)
+    assert rep["skipped"] == 1 and rep["unknown_types"] == 0 and rep["sessions"] == 1
+    live = run_pipeline(art, "HDFS", "upload", events=events)
+    ready = run_pipeline(art, "HDFS", "known_failure")
+    score = lambda r: next(a["model_score"] for a in r["anomalies"] if a["session_id"] == sid)
+    assert not live["errors"] and score(live) == score(ready)
+
+def test_garbage_input_is_handled(art):
+    from logpulse.upload import parse
+    for ds in ["BGL", "HDFS", "Hadoop", "OpenStack"]:
+        events, _ = parse(ds, [("x", "hello\nworld")], Store(art))
+        r = run_pipeline(art, ds, "upload", events=events)
+        assert r["status"] == "no data" and not r["errors"]
+
 SAMPLES = os.getenv("LOGHUB_SAMPLES", "")
 
 @pytest.mark.skipif(not glob.glob(f"{SAMPLES}/*/*_2k.log"), reason="set LOGHUB_SAMPLES to a clone of logpai/loghub")

@@ -5,6 +5,7 @@ import streamlit as st
 from logpulse.agents.advisor import ask
 from logpulse.graph import build_graph, run_pipeline
 from logpulse.store import Store
+from logpulse.upload import MAX_LINES, parse
 
 st.set_page_config(page_title="LogPulse", layout="wide")
 default = os.getenv("LOGPULSE_ARTIFACTS") or ("artifacts" if os.path.exists("artifacts/manifest.json") else "artifacts_synthetic")
@@ -19,22 +20,44 @@ if store.manifest().get("synthetic"):
     st.error("SYNTHETIC TEST DATA. These logs and metrics are generated to test the software. Do not present them as results.")
 
 ds = st.sidebar.selectbox("System", store.datasets())
-scen = store.json(ds, "scenarios", [])
-fc = store.json(ds, "forecaster")
-if ds == "BGL" and fc and not fc["validated"]:      # forecast examples are meaningless if the forecaster failed
-    scen = [s for s in scen if s["id"] in ("known_failure", "normal_spike")]
-if not scen:
-    st.warning("This dataset has no demo scenarios in the bundle."); st.stop()
-sc = st.sidebar.selectbox("Scenario", scen, format_func=lambda s: s["title"])
-st.sidebar.caption("How this example was picked: " + sc["how_selected"])
-as_of = sc.get("as_of")
-if as_of:
-    st.sidebar.caption(f"Picked hour: {as_of}. Other flagged hours in the 24h window also appear.")
-key = (root, ds, sc["id"])
-if st.sidebar.button("Run agents", type="primary") or st.session_state.get("key") != key:
-    st.session_state.update(key=key, run=run_pipeline(root, ds, sc["id"], as_of), chat=[])
+source = st.sidebar.radio("Input", ["Prepared example", "My own logs"])
+upload = source == "My own logs"
+if upload:
+    files = st.sidebar.file_uploader(f"Upload {ds} log files", type=["log", "txt"], accept_multiple_files=True)
+    pasted = st.sidebar.text_area("or paste log lines", height=180)
+    st.sidebar.caption(f"Lines must be in raw {ds} format. Up to {MAX_LINES:,} lines.")
+    if st.sidebar.button("Analyse", type="primary"):
+        sources = [(f.name, f.getvalue().decode("utf-8", "ignore")) for f in files]
+        if pasted.strip(): sources.append(("pasted_log", pasted))
+        events, report = parse(ds, sources, store)
+        as_of = max(e["session_id"] for e in events) if ds == "BGL" and events else None
+        st.session_state.update(key=(root, ds, "upload"), report=report, chat=[],
+                                run=run_pipeline(root, ds, "upload", as_of, events))
+    if st.session_state.get("key") != (root, ds, "upload"):
+        st.info("Upload or paste log lines in the sidebar, then press Analyse.")
+        st.stop()
+    sc, as_of = {"id": "upload"}, st.session_state.run.get("as_of")
+else:
+    scen = store.json(ds, "scenarios", [])
+    fc = store.json(ds, "forecaster")
+    if ds == "BGL" and fc and not fc["validated"]:      # forecast examples are meaningless if the forecaster failed
+        scen = [s for s in scen if s["id"] in ("known_failure", "normal_spike")]
+    if not scen:
+        st.warning("This dataset has no demo scenarios in the bundle."); st.stop()
+    sc = st.sidebar.selectbox("Scenario", scen, format_func=lambda s: s["title"])
+    st.sidebar.caption("How this example was picked: " + sc["how_selected"])
+    as_of = sc.get("as_of")
+    if as_of:
+        st.sidebar.caption(f"Picked hour: {as_of}. Other flagged hours in the 24h window also appear.")
+    key = (root, ds, sc["id"])
+    if st.sidebar.button("Run agents", type="primary") or st.session_state.get("key") != key:
+        st.session_state.update(key=key, run=run_pipeline(root, ds, sc["id"], as_of), chat=[])
 run = st.session_state.run
-if as_of:
+if upload:
+    r = st.session_state.report
+    st.info(f"Your logs: {r['lines']} lines read, {r['sessions']} session(s), {r['skipped']} line(s) not in {ds} format, "
+            f"{r['unknown_types']} unrecognised message type(s). The models expect complete sessions; a cut-off one can be misjudged.")
+elif as_of:
     st.info(f"Replay: agents see logs only up to the end of the hour starting {as_of}.")
 (st.success if run["status"].startswith("healthy") else st.warning)(run["status"])
 
@@ -91,14 +114,14 @@ with tabs[2]:
             if p["risk_score"] is not None: st.write(f"**Model score (not a probability):** {p['risk_score']}")
             for f in p["factors"]: st.write("- " + f)
             if p["evidence"]: st.code("\n".join(p["evidence"]), language=None)
-    if st.toggle("Reveal what actually happened (evaluation labels, never seen by agents)"):
+    if not upload and st.toggle("Reveal what actually happened (evaluation labels, never seen by agents)"):
         truth = store.json(ds, "truth_eval_only", {}).get(sc["id"], {})
         rows = [{"session": k, "really failed": v, "after prediction time": bool(as_of and k > as_of)} for k, v in truth.items()]
         st.dataframe(pd.DataFrame(rows), hide_index=True)
 
 with tabs[3]:
     st.caption("Recommendations only. LogPulse never executes commands.")
-    if not run["recommendations"]: st.success("No action needed for this replay.")
+    if not run["recommendations"]: st.success("No action needed.")
     for r in run["recommendations"][:15]:
         with st.expander(f"{r['priority']} | {r['action']}", expanded=r["priority"] == "P1"):
             st.write(f"**For:** {r['incident_id']}  \n**Reason:** {r['reason']}  \n**Suspected cause:** {r['suspected_cause']}")

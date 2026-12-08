@@ -1,0 +1,19 @@
+081111 072000 1 INFO dfs.DataNode$DataXceiver: Receiving block blk_-5276586829388020321 src: /10.251.123.33:35029 dest: /10.251.123.33:50010
+081111 072000 1 INFO dfs.DataNode$DataXceiver: Receiving block blk_-5276586829388020321 src: /10.251.123.33:54321 dest: /10.251.123.33:50010
+081111 072000 1 INFO dfs.DataNode$DataXceiver: Receiving block blk_-5276586829388020321 src: /10.251.109.236:41665 dest: /10.251.109.236:50010
+081111 072000 1 INFO dfs.FSNamesystem: BLOCK* NameSystem.allocateBlock: /user/root/rand6/_temporary/_task_200811101024_0013_m_000821_0/part-00821. blk_-5276586829388020321
+081111 072028 1 INFO dfs.DataNode$PacketResponder: PacketResponder 2 for block blk_-5276586829388020321 terminating
+081111 072028 1 INFO dfs.DataNode$PacketResponder: Received block blk_-5276586829388020321 of size 67108864 from /10.251.123.33
+081111 072028 1 INFO dfs.DataNode$PacketResponder: PacketResponder 1 for block blk_-5276586829388020321 terminating
+081111 072028 1 INFO dfs.DataNode$PacketResponder: Received block blk_-5276586829388020321 of size 67108864 from /10.251.123.33
+081111 072028 1 INFO dfs.DataNode$PacketResponder: PacketResponder 0 for block blk_-5276586829388020321 terminating
+081111 072028 1 INFO dfs.DataNode$PacketResponder: Received block blk_-5276586829388020321 of size 67108864 from /10.251.109.236
+081111 072028 1 INFO dfs.FSNamesystem: BLOCK* NameSystem.addStoredBlock: blockMap updated: 10.251.109.236:50010 is added to blk_-5276586829388020321 size 67108864
+081111 072028 1 INFO dfs.FSNamesystem: BLOCK* NameSystem.addStoredBlock: blockMap updated: 10.251.199.150:50010 is added to blk_-5276586829388020321 size 67108864
+081111 072028 1 INFO dfs.FSNamesystem: BLOCK* NameSystem.addStoredBlock: blockMap updated: 10.251.123.33:50010 is added to blk_-5276586829388020321 size 67108864
+081111 085915 1 INFO dfs.FSNamesystem: BLOCK* NameSystem.delete: blk_-5276586829388020321 is added to invalidSet of 10.251.109.236:50010
+081111 085915 1 INFO dfs.FSNamesystem: BLOCK* NameSystem.delete: blk_-5276586829388020321 is added to invalidSet of 10.251.123.33:50010
+081111 085915 1 INFO dfs.FSNamesystem: BLOCK* NameSystem.delete: blk_-5276586829388020321 is added to invalidSet of 10.251.199.150:50010
+081111 090111 1 INFO dfs.FSDataset: Deleting block blk_-5276586829388020321 file /mnt/hadoop/dfs/data/current/subdir46/blk_-5276586829388020321
+081111 090114 1 INFO dfs.FSDataset: Deleting block blk_-5276586829388020321 file /mnt/hadoop/dfs/data/current/subdir27/blk_-5276586829388020321
+081111 090146 1 INFO dfs.FSDataset: Deleting block blk_-5276586829388020321 file /mnt/hadoop/dfs/data/current/subdir46/blk_-5276586829388020321

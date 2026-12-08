@@ -10,6 +10,7 @@ class State(TypedDict, total=False):
     dataset: str
     scope: str
     as_of: Optional[str]
+    events: Optional[list[dict]]      # pasted/uploaded rows; None = read the prepared scenario
     n_events: int
     anomalies: list[dict]
     incidents: list[dict]
@@ -21,9 +22,14 @@ class State(TypedDict, total=False):
 
 def _events(state):
     """Replay guard: agents never see anything after the as-of hour."""
+    import pandas as pd
+    from .schemas import EVENT_COLUMNS
     from .store import Store
     store = Store(state["artifacts"])
-    ev = store.events(state["dataset"], state["scope"])
+    if state.get("events") is not None:
+        ev = pd.DataFrame(state["events"], columns=EVENT_COLUMNS)
+    else:
+        ev = store.events(state["dataset"], state["scope"])
     if state.get("as_of"):
         ev = ev[ev.session_id <= state["as_of"]]
     return store, ev
@@ -101,7 +107,7 @@ def build_graph():
     g.add_edge("report", END)
     return g.compile()
 
-def run_pipeline(artifacts, dataset, scope, as_of=None):
-    base = dict(artifacts=artifacts, dataset=dataset, scope=scope, as_of=as_of, anomalies=[], incidents=[],
+def run_pipeline(artifacts, dataset, scope, as_of=None, events=None):
+    base = dict(events=events, artifacts=artifacts, dataset=dataset, scope=scope, as_of=as_of, anomalies=[], incidents=[],
                 predictions=[], recommendations=[], trace=[], errors=[])
     return build_graph().invoke(base)
