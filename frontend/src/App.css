@@ -43,6 +43,10 @@
 .topbar-right { display: flex; align-items: center; gap: 15px; }
 .live-status { display: flex; align-items: center; gap: 7px; color: #79c7a8; font: 500 9px 'DM Mono', monospace; letter-spacing: .45px; }
 .pulse-dot { width: 6px; height: 6px; border-radius: 50%; background: #49d6a1; box-shadow: 0 0 0 3px rgba(73, 214, 161, .09), 0 0 12px rgba(73, 214, 161, .4); }
+.live-status.attention { color: #ff8393; }
+.live-status.degraded { color: #f6b94a; }
+.live-status.idle { color: #8f9db3; }
+.live-status:not(.ok) .pulse-dot { background: currentColor; box-shadow: none; }
 .topbar-divider { width: 1px; height: 22px; background: #273346; }
 .avatar-small { width: 27px; height: 27px; border-radius: 50%; cursor: pointer; }
 .page-content { width: 100%; max-width: 1700px; margin: 0 auto; padding: 32px 34px 18px; }

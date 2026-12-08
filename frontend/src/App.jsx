@@ -221,6 +221,11 @@ function App() {
   const low = anomalies.filter((a) => a.risk_level === 'Low').length
   const riskData = [{ name: 'High', value: high }, { name: 'Medium', value: medium }, { name: 'Low', value: low }]
   const currentScenario = payload?.scenario
+  const topStatus = {
+    healthy: ['ok', 'SYSTEM HEALTHY'],
+    attention: ['attention', 'ATTENTION NEEDED'],
+    degraded: ['degraded', 'ANALYSIS DEGRADED'],
+  }[run?.status?.split(':')[0]] || ['idle', run?.status === 'no data' ? 'NO DATA' : 'AWAITING DATA']
   const showUpload = () => setUploadOpen(true)
 
   return (
@@ -271,7 +276,7 @@ function App() {
           <button className="icon-btn mobile-menu" onClick={() => setMobileNav(true)} aria-label="Open navigation"><Menu size={19} /></button>
           <div className="breadcrumbs"><span>Workspace</span><ChevronRight size={14} /><strong>{NAV_ITEMS.find((item) => item.id === section)?.label || 'Overview'}</strong></div>
           <div className="topbar-right">
-            <div className="live-status"><span className="pulse-dot" /> SYSTEM HEALTHY</div>
+            <div className={`live-status ${topStatus[0]}`}><span className="pulse-dot" /> {topStatus[1]}</div>
             <span className="topbar-divider" />
             <button className="avatar-small" aria-label="User profile">LP</button>
           </div>
