@@ -11,11 +11,13 @@ import './App.css'
 
 const ActivityChart = lazy(() => import('./Charts').then((module) => ({ default: module.ActivityChart })))
 const RiskGauge = lazy(() => import('./Charts').then((module) => ({ default: module.RiskGauge })))
+const EvidenceGraph = lazy(() => import('./EvidenceGraph'))
 const API = '/api'
 const NAV_ITEMS = [
   { id: 'overview', label: 'Overview', icon: Gauge },
   { id: 'logs', label: 'Logs', icon: Terminal },
   { id: 'incidents', label: 'Incidents', icon: ShieldAlert },
+  { id: 'explainability', label: 'Explainability', icon: Search },
   { id: 'predictions', label: 'Predictions', icon: Activity },
   { id: 'actions', label: 'Recommendations', icon: Zap },
   { id: 'advisor', label: 'AI Advisor', icon: Bot },
@@ -56,6 +58,9 @@ function App() {
   const [error, setError] = useState('')
   const [playerIndex, setPlayerIndex] = useState(0)
   const [playing, setPlaying] = useState(false)
+  const [selectedIncidentId, setSelectedIncidentId] = useState('')
+  const [focusedSessionId, setFocusedSessionId] = useState('')
+  const [focusedReference, setFocusedReference] = useState('')
   const [eventFilter, setEventFilter] = useState('All events')
   const [search, setSearch] = useState('')
   const [advisorQuestion, setAdvisorQuestion] = useState('')
@@ -194,6 +199,34 @@ function App() {
   const onScenarioChange = (value) => {
     setScenarioId(value)
     loadReplay(dataset, value)
+  }
+
+  const locateReference = (reference) => {
+    const parts = String(reference || '').split(':')
+    if (parts.length < 3) return
+    const sessionId = parts.slice(1, -1).join(':')
+    const sourceLine = parts[parts.length - 1].replace(/^L/, '')
+    const match = events.find((event) => event.session_id === sessionId && String(event.line_no) === sourceLine)
+      || events.find((event) => event.session_id === sessionId)
+    if (match?.timestamp) {
+      const position = timeline.indexOf(match.timestamp)
+      if (position >= 0) setPlayerIndex(position)
+    }
+    setFocusedSessionId(sessionId)
+    setFocusedReference(reference)
+    setSearch(sessionId)
+    setEventFilter('All events')
+    setSection('overview')
+  }
+
+  const openRecommendationTarget = (recommendation) => {
+    const incident = (run?.incidents || []).find((item) => item.incident_id === recommendation.incident_id)
+    if (incident) {
+      setSelectedIncidentId(incident.incident_id)
+      setSection('incidents')
+      return
+    }
+    setSection('predictions')
   }
 
   const submitUpload = async () => {
@@ -335,12 +368,28 @@ function App() {
                   playerIndex={playerIndex} setPlayerIndex={setPlayerIndex} currentTimestamp={currentTimestamp}
                   playing={playing} setPlaying={setPlaying} currentEvents={currentEvents} filteredEvents={filteredEvents}
                   eventFilter={eventFilter} setEventFilter={setEventFilter} search={search} setSearch={setSearch}
-                  run={run} onSection={setSection} scenario={currentScenario} onOpenLog={openLog}
+                  run={run} onSection={setSection} scenario={currentScenario}
+                  onExplainSession={(sessionId) => { setFocusedSessionId(sessionId); setSection('explainability') }}
+                  focusedReference={focusedReference} dataset={dataset}
                 />
               )}
-              {section === 'incidents' && <IncidentsSection incidents={run.incidents || []} anomalies={anomalies} onOpenLog={openLog} />}
+              {section === 'incidents' && (
+                <IncidentsSection incidents={run.incidents || []} anomalies={anomalies} events={events}
+                  source={payload?.source} selectedIncidentId={selectedIncidentId}
+                  onSelectIncident={setSelectedIncidentId} onLocateReference={locateReference} />
+              )}
+              {section === 'explainability' && (
+                <ExplainabilitySection
+                  dataset={dataset} anomalies={anomalies} source={payload?.source}
+                  selectedSessionId={focusedSessionId} onSelectSession={setFocusedSessionId}
+                  onLocateReference={locateReference}
+                />
+              )}
               {section === 'predictions' && <PredictionsSection predictions={run.predictions || []} dataset={dataset} onOpenLog={openLog} />}
-              {section === 'actions' && <ActionsSection recommendations={run.recommendations || []} onOpenLog={openLog} />}
+              {section === 'actions' && (
+                <ActionsSection recommendations={run.recommendations || []}
+                  onOpenLog={openLog} onOpenTarget={openRecommendationTarget} />
+              )}
               {section === 'logs' && (
                 <LogsSection events={enrichedEvents} citations={citations} focusRef={focusRef}
                   playbackTime={currentTimestamp} onStep={stepTime} onSection={setSection} />
@@ -389,7 +438,8 @@ function App() {
 function OverviewSection(props) {
   const { overview, metrics, anomalies, alerts, riskData, trend, playerIndex,
     setPlayerIndex, currentTimestamp, playing, setPlaying, currentEvents, filteredEvents, eventFilter,
-    setEventFilter, search, setSearch, run, onSection, scenario, onOpenLog } = props
+    setEventFilter, search, setSearch, run, onSection, scenario, onExplainSession,
+    focusedReference, dataset } = props
   const detector = metrics.detector || {}
   const totalLogs = anomalies.reduce((sum, item) => sum + (Number(item.total_logs) || 0), 0)
   const medianScore = anomalies.length ? [...anomalies].sort((a, b) => a.model_score - b.model_score)[Math.floor(anomalies.length / 2)].model_score : null
@@ -403,7 +453,13 @@ function OverviewSection(props) {
   }).reduce((sum, event) => sum + (Number(event.count) || 1), 0)
   const normalCount = Math.max(0, levelCount - activeAnomalyCount)
   const sessions = [...anomalies].sort((a, b) => b.model_score - a.model_score).slice(0, 6)
-  const displayEvents = filteredEvents.slice(0, 12)
+  const exactReferenceEvent = filteredEvents.find(
+    (event) => focusedReference === `${dataset}:${event.session_id}:L${event.line_no}`,
+  )
+  const displayEvents = [
+    ...(exactReferenceEvent ? [exactReferenceEvent] : []),
+    ...filteredEvents.filter((event) => event !== exactReferenceEvent),
+  ].slice(0, 12)
 
   return (
     <div className="overview-layout">
@@ -462,7 +518,8 @@ function OverviewSection(props) {
               <thead><tr><th>SEVERITY</th><th>EVENT</th><th>SESSION / RESOURCE</th><th>TIME</th><th>COUNT</th></tr></thead>
               <tbody>
                 {displayEvents.map((event, index) => (
-                  <tr key={`${event.session_id}-${event.line_no}-${index}`}>
+                  <tr key={`${event.session_id}-${event.line_no}-${index}`}
+                    className={focusedReference === `${dataset}:${event.session_id}:L${event.line_no}` ? 'focused-event-row' : ''}>
                     <td><span className={`status-tag ${event.classification.toLowerCase()}`}><i />{event.classification}</span></td>
                     <td><div className="event-message"><strong>{event.component || event.event_id || 'System event'}</strong><span>{event.message || 'No message available'}</span></div></td>
                     <td><div className="session-cell"><strong>{event.session_id}</strong><span>{event.resource_id || event.level || '—'}</span></div></td>
@@ -494,11 +551,12 @@ function OverviewSection(props) {
         <section className="panel sessions-panel">
           <div className="aside-panel-title"><div><div className="section-overline">HIGHEST SCORES</div><h3>Sessions to review</h3></div><button className="tiny-link" onClick={() => onSection('incidents')}>All <ArrowRight size={12} /></button></div>
           {sessions.length ? <div className="session-list">{sessions.map((item) => (
-            <div className={`session-item ${item.evidence?.[0] ? 'clickable' : ''}`} key={item.session_id} title={item.evidence?.[0] ? 'Open its strongest log line' : undefined} onClick={() => item.evidence?.[0] && onOpenLog(item.evidence[0].ref)}>
+            <button className="session-item clickable-session" key={item.session_id}
+              onClick={() => onExplainSession(item.session_id)} title="Explain why this session was flagged">
               <span className={`risk-indicator ${item.risk_level.toLowerCase()}`} />
               <div className="session-item-copy"><strong>{item.session_id}</strong><span>{nf.format(item.total_logs)} log lines · {item.unique_events} event types</span></div>
               <div className="session-score"><strong>{scoreLabel(item.model_score)}</strong><span>{item.risk_level}</span></div>
-            </div>
+            </button>
           ))}</div> : <div className="aside-empty">No sessions scored yet.</div>}
           <button className="full-width-link" onClick={() => onSection('incidents')}>Review all sessions <ArrowRight size={14} /></button>
         </section>
@@ -527,22 +585,36 @@ function MetricCard({ label, value, meta, icon: Icon, tone, trend }) {
   return <div className="metric-card"><div className="metric-top"><span>{label}</span><span className={`metric-icon ${tone}`}><Icon size={16} /></span></div><div className="metric-value">{value}</div><div className="metric-bottom"><span>{meta}</span><span className={`metric-trend ${tone}`}>{tone === 'red' ? <ArrowUpRight size={12} /> : tone === 'green' ? <ArrowDownRight size={12} /> : null}{trend}</span></div></div>
 }
 
-function IncidentsSection({ incidents, anomalies, onOpenLog }) {
-  const [selected, setSelected] = useState(0)
-  const incident = incidents[selected]
+function IncidentsSection({ incidents, anomalies, events, source, selectedIncidentId, onSelectIncident, onLocateReference }) {
+  const incident = incidents.find((item) => item.incident_id === selectedIncidentId) || incidents[0]
+  const rootCauseUnknown = incident?.pattern_ids?.includes('UNKNOWN')
   return (
     <div className="section-layout">
-      <div className="section-intro"><div><div className="section-overline">CORRELATED EVENTS</div><h2>Incident intelligence</h2><p>Related sessions are grouped by shared evidence. Correlation is not proof of cause.</p></div><span className="range-pill">{incidents.length} incident{incidents.length === 1 ? '' : 's'} detected</span></div>
+      <div className="section-intro"><div><div className="section-overline">CORRELATED EVENTS & ROOT-CAUSE HYPOTHESES</div><h2>Incident intelligence</h2><p>Explore how the sessions were grouped and which log evidence supports each candidate explanation. Correlation does not prove cause.</p></div><span className="range-pill">{incidents.length} incident{incidents.length === 1 ? '' : 's'} detected</span></div>
       {!incident ? <EmptyState icon={Shield} title="No correlated incidents" text="No session in this replay crossed the alert threshold." /> : (
         <div className="incident-layout">
-          <div className="panel incident-list-panel">{incidents.map((item, index) => <button key={item.incident_id} className={`incident-list-item ${selected === index ? 'selected' : ''}`} onClick={() => setSelected(index)}><span className="incident-list-icon"><AlertTriangle size={16} /></span><span className="incident-list-copy"><strong>{item.pattern}</strong><small>{item.incident_id} · {item.sessions.length} sessions</small></span><ChevronRight size={15} /></button>)}</div>
+          <div className="panel incident-list-panel">{incidents.map((item) => <button key={item.incident_id} className={`incident-list-item ${incident.incident_id === item.incident_id ? 'selected' : ''}`} onClick={() => onSelectIncident(item.incident_id)}><span className="incident-list-icon"><AlertTriangle size={16} /></span><span className="incident-list-copy"><strong>{item.pattern}</strong><small>{item.incident_id} · {item.sessions.length} sessions</small></span><ChevronRight size={15} /></button>)}</div>
           <div className="panel incident-detail">
             <div className="incident-title-row"><div><div className="section-overline">{incident.incident_id} · {incident.correlation_strength?.toUpperCase()} CORRELATION</div><h2>{incident.pattern}</h2></div><span className="status-tag anomaly"><i />High signal</span></div>
             <p className="incident-summary">{incident.correlation_basis?.join(' · ') || 'Related sessions in this replay.'}</p>
             <div className="incident-metrics"><MiniFact label="Sessions" value={incident.sessions.length} /><MiniFact label="Components" value={incident.components?.length || '—'} /><MiniFact label="Peak score" value={scoreLabel(incident.max_score)} /></div>
-            <div className="detail-block"><div className="detail-heading">EVIDENCE TIMELINE <span>{incident.timeline?.length || 0} events</span></div><div className="timeline-list">{(incident.timeline || []).slice(0, 10).map((item, index) => <div className="timeline-row" key={`${item.ref}-${index}`}><span className="timeline-marker" /><span className="timeline-time">{shortTime(item.timestamp)}</span><span className="timeline-body"><strong>{item.component || item.event_id}</strong><small>{item.message}</small><LogRefs refs={[item.ref]} onOpen={onOpenLog} /></span><span className="timeline-count">×{item.count}</span></div>)}</div></div>
-            <div className="detail-block"><div className="detail-heading">UNCONFIRMED HYPOTHESES</div>{(incident.hypotheses || []).map((hypothesis, index) => <div className="hypothesis" key={index}><CircleHelp size={14} /><span>{hypothesis}</span></div>)}</div>
-            <div className="detail-block"><div className="detail-heading">RELATED SESSIONS</div><div className="session-chip-list">{incident.sessions.map((id) => { const anomaly = anomalies.find((item) => item.session_id === id); return <span className="session-chip" key={id}><i className={`risk-indicator ${(anomaly?.risk_level || 'low').toLowerCase()}`} />{id}<b>{scoreLabel(anomaly?.model_score)}</b></span> })}</div></div>
+            <section className="root-cause-card">
+              <div className="root-cause-heading"><div><div className="section-overline">ROOT-CAUSE ANALYSIS</div><h3>{rootCauseUnknown ? 'Cause unknown' : 'Candidate explanation'}</h3></div><span className={`assessment-pill ${rootCauseUnknown ? 'unknown' : ''}`}><CircleHelp size={12} />{rootCauseUnknown ? 'No matching rule' : 'Unconfirmed hypothesis'}</span></div>
+              <p>{rootCauseUnknown ? 'No curated knowledge-base rule matched the detector evidence. This incident is abnormal, but LogPulse has not inferred a specific cause.' : incident.hypotheses?.[0]}</p>
+              <div className="root-cause-meta"><span>Matched pattern <b>{incident.pattern}</b></span><span>Rule ID <b>{incident.pattern_ids?.join(', ') || 'UNKNOWN'}</b></span></div>
+              {incident.missing_context?.length > 0 && <div className="missing-context"><strong>What is missing to confirm cause</strong><span>{incident.missing_context.join(' · ')}</span></div>}
+            </section>
+            <div className="detail-block">
+              <div className="detail-heading">EVIDENCE GRAPH <span>click a log node to open its source line</span></div>
+              <Suspense fallback={<div className="graph-loading">Preparing evidence graph…</div>}>
+                <EvidenceGraph incident={incident} anomalies={anomalies} onLocate={onLocateReference} />
+              </Suspense>
+              <div className="trace-source"><FileText size={13} /><span>{source?.kind === 'upload' ? `Uploaded source: ${source.name || 'log file'} (line numbers refer to the supplied file)` : `Normalized event store: ${source?.event_store || `artifacts/${incident.dataset}/events.csv.gz`}. Evidence references retain dataset session and source line.`}</span></div>
+            </div>
+            <div className="detail-block">                        <div className="detail-heading">EVIDENCE TIMELINE <span>{incident.timeline?.length || 0} events · select a row to trace it</span></div><div className="timeline-list">{(incident.timeline || []).slice(0, 20).map((item, index) => <button className="timeline-row timeline-row-button" key={`${item.ref}-${index}`} onClick={() => onLocateReference(item.ref)} title={`Open ${item.ref}`}><span className="timeline-marker" /><span className="timeline-time">{shortTime(item.timestamp)}</span><span className="timeline-body"><strong>{item.component || item.event_id}</strong><small>{item.message}</small><small className="timeline-ref">{item.ref}</small></span><span className="timeline-count">×{item.count}</span></button>)}</div></div>
+            <div className="detail-block"><div className="detail-heading">RELATED SESSIONS</div><div className="session-chip-list">{incident.sessions.map((id) => { const anomaly = anomalies.find((item) => item.session_id === id); return <button className="session-chip session-chip-button" key={id} onClick={() => onLocateReference(anomaly?.evidence?.[0]?.ref)}><i className={`risk-indicator ${(anomaly?.risk_level || 'low').toLowerCase()}`} />{id}<b>{scoreLabel(anomaly?.model_score)}</b></button> })}</div></div>
+            {incident.services?.length > 0 && <div className="detail-block"><div className="detail-heading">SERVICE CONTEXT <span>catalog mapping · not live telemetry</span></div><div className="service-context-list">{incident.services.map((service) => <div key={service.service}><strong>{service.service}</strong><span>{service.role}</span><small>{service.components?.join(', ')}</small></div>)}</div></div>}
+            {events.length > 0 && <p className="trace-explainer">Traceback uses the normalized event row's <code>dataset:session_id:Lline_no</code> reference. Prepared examples link to the original source-line number when available; uploaded logs retain line numbers from the supplied file.</p>}
           </div>
         </div>
       )}
@@ -550,13 +622,150 @@ function IncidentsSection({ incidents, anomalies, onOpenLog }) {
   )
 }
 
-function PredictionsSection({ predictions, dataset, onOpenLog }) {
-  return <div className="section-layout"><div className="section-intro"><div><div className="section-overline">FORWARD-LOOKING SIGNALS</div><h2>Risk predictions</h2><p>Predictions are presented with method, horizon, evidence, and confidence context.</p></div><span className="range-pill">{predictions.length} signals</span></div>{dataset === 'HDFS' && <div className="info-banner"><Activity size={16} /> HDFS predictions read each block's early events. Detection uses the completed block.</div>}{predictions.length ? <div className="prediction-grid">{predictions.map((item) => <article className="panel prediction-card" key={item.prediction_id}><div className="prediction-card-top"><span className={`risk-pill ${item.risk_level.toLowerCase()}`}>{item.risk_level} risk</span><span className="prediction-kind">{item.kind?.replaceAll('_', ' ')}</span></div><h3>{item.resource}</h3><div className="prediction-failure">{item.failure_type}</div><div className="prediction-facts"><MiniFact label="Horizon" value={item.horizon} /><MiniFact label="Confidence" value={item.confidence} /></div>{item.risk_score != null && <div className="prediction-score"><span>Model score · not a probability</span><strong>{scoreLabel(item.risk_score)}</strong></div>}{item.factors?.length > 0 && <div className="factor-list">{item.factors.slice(0, 3).map((factor, index) => <div key={index}><span className="factor-dot" />{factor}</div>)}</div>}{item.evidence?.slice(0, 3).map((text, index) => <div className="prediction-evidence factor-line" key={index}><span>{text}</span><LogRefs refs={[item.evidence_refs?.[index]]} onOpen={onOpenLog} /></div>)}</article>)}</div> : <EmptyState icon={Activity} title="No prediction signals" text="No prediction was produced for this replay." />}</div>
+function ExplainabilitySection({ dataset, anomalies, source, selectedSessionId, onSelectSession, onLocateReference }) {
+  const flagged = anomalies.filter((item) => item.alert)
+  const selected = anomalies.find((item) => item.session_id === selectedSessionId)
+    || flagged[0]
+    || anomalies[0]
+  const detectorFamily = selected?.model_id?.includes('logreg') ? 'Supervised logistic-regression detector' : 'Novelty heuristic detector'
+  const parserGuides = {
+    BGL: {
+      parser: 'parse_bgl',
+      unit: 'One hourly window (session ID is the hour)',
+      steps: [
+        ['Split the raw record', 'Read the timestamp, node, component, severity, and message fields. The leading alert tag is used only as a training/evaluation label; it is not an input feature at replay time.'],
+        ['Normalize event type', 'The message is templated into an event ID so changing numbers and IDs do not create a new event type. The original normalized message is retained for evidence.'],
+        ['Build the scored session', 'Events in the same hour are counted together, then the detector scores that hourly window.'],
+      ],
+    },
+    HDFS: {
+      parser: 'parse_hdfs + template matcher',
+      unit: 'One HDFS block ID (session ID)',
+      steps: [
+        ['Read the log record', 'Extract timestamp, severity, component, message, block IDs, and any DataNode IPs present in the message.'],
+        ['Map to an event ID', 'A template matcher maps the message to a known E-id. The block ID becomes the session, and events are counted within that block.'],
+        ['Score the completed block', 'The detector scores the block event counts; the separate early predictor uses only a configured event prefix.'],
+      ],
+    },
+    Hadoop: {
+      parser: 'parse_hadoop_file',
+      unit: 'One container log file (session ID)',
+      steps: [
+        ['Read each line', 'Structured lines provide timestamp, level, component, and message. Continuation or stack-trace lines are retained as TRACE events.'],
+        ['Normalize and identify', 'Message templates form event IDs. The container log is the session and the application ID is the resource.'],
+        ['Score the session', 'Events are counted by type inside the container session before anomaly detection.'],
+      ],
+    },
+    OpenStack: {
+      parser: 'parse_openstack',
+      unit: 'One instance UUID (session ID)',
+      steps: [
+        ['Extract the instance record', 'Read timestamp, level, component, and message; the instance UUID supplies both session and resource identity.'],
+        ['Remove volatile tokens', 'Request and instance tokens are removed from the message before its event template is created.'],
+        ['Score the session', 'Event IDs are counted within an instance session and passed to the existing detector.'],
+      ],
+    },
+  }
+  const guide = parserGuides[dataset]
+
+  return (
+    <div className="section-layout">
+      <div className="section-intro">
+        <div><div className="section-overline">DATA LINEAGE & DETECTOR EXPLANATION</div><h2>Explainability</h2><p>Follow a record from parsing through scoring, evidence selection, and source-line traceback.</p></div>
+        <span className="range-pill"><Search size={13} /> {anomalies.length} scored sessions</span>
+      </div>
+
+      <section className="panel parsing-panel">
+        <div className="explain-section-heading"><div><div className="section-overline">01 · RAW DATA → NORMALIZED EVENTS</div><h3>How {dataset} logs are parsed</h3></div><code>logpulse/parsing.py · {guide?.parser}</code></div>
+        <div className="parsing-unit"><Layers3 size={14} /><span>Detection unit</span><strong>{guide?.unit}</strong></div>
+        <div className="parsing-steps">{(guide?.steps || []).map(([title, text], index) => <div className="parsing-step" key={title}><span className="step-number">{String(index + 1).padStart(2, '0')}</span><div><strong>{title}</strong><p>{text}</p></div></div>)}</div>
+        <div className="normalized-fields"><strong>Normalized fields retained for inspection</strong><div>{['timestamp', 'session_id', 'component', 'level', 'event_id', 'resource_id', 'message', 'count', 'line_no'].map((field) => <code key={field}>{field}</code>)}</div></div>
+        <p className="parsing-caveat">The app displays normalized event rows from the prepared artifact or the uploaded file. Variable values can be masked in event IDs; the retained message and line reference help you validate the record.</p>
+      </section>
+
+      <div className="explain-detail-layout">
+        <section className="panel scored-sessions">
+          <div className="detail-heading">SESSIONS · SELECT TO EXPLAIN</div>
+          {anomalies.length ? anomalies.slice().sort((a, b) => b.model_score - a.model_score).map((item) => (
+            <button key={item.session_id} className={`scored-session ${selected?.session_id === item.session_id ? 'selected' : ''}`}
+              onClick={() => onSelectSession(item.session_id)}>
+              <span className={`risk-indicator ${item.risk_level.toLowerCase()}`} />
+              <span className="scored-session-copy"><strong>{item.session_id}</strong><small>{item.risk_level} · {item.alert ? 'threshold exceeded' : 'below alert threshold'}</small></span>
+              <span className="scored-session-score">{scoreLabel(item.model_score)}</span>
+            </button>
+          )) : <p className="no-evidence">No sessions were scored in this replay.</p>}
+        </section>
+
+        {!selected ? <EmptyState icon={Activity} title="No scored session" text="Select a replay with events to inspect its detector output." /> : (
+          <section className="panel detector-explanation">
+            <div className="explain-section-heading"><div><div className="section-overline">02 · SESSION-LEVEL DETECTOR RESULT</div><h3>Why this session was {selected.alert ? 'flagged' : 'not flagged'}</h3></div><span className={`status-tag ${selected.alert ? 'anomaly' : 'normal'}`}><i />{selected.alert ? 'Alert' : 'Below threshold'}</span></div>
+            <div className="score-comparison">
+              <div><span>Model score</span><strong>{scoreLabel(selected.model_score)}</strong></div>
+              <div className="score-track"><i style={{ width: `${Math.min(100, Math.max(0, Number(selected.model_score) * 100))}%` }} /><b style={{ left: `${Math.min(100, Math.max(0, Number(selected.threshold) * 100))}%` }} title={`Alert threshold ${selected.threshold}`} /></div>
+              <div><span>Alert threshold</span><strong>{scoreLabel(selected.threshold)}</strong></div>
+            </div>
+            <p className="score-rule">{detectorFamily}. The session is alerted when its score meets or exceeds the detector threshold. <strong>This score is a ranking score, not a probability of failure.</strong></p>
+            <div className="detector-facts">
+              <MiniFact label="Risk band" value={selected.risk_level} />
+              <MiniFact label="Training percentile" value={`${Math.round((Number(selected.risk_percentile) || 0) * 100)}th`} />
+              <MiniFact label="Log count" value={nf.format(selected.total_logs)} />
+              <MiniFact label="Unique event types" value={nf.format(selected.unique_events)} />
+              <MiniFact label="Never-seen events" value={nf.format(selected.never_seen_events)} />
+              <MiniFact label="Severity ratio" value={selected.bad_level_ratio == null ? 'Not available' : `${(selected.bad_level_ratio * 100).toFixed(1)}%`} />
+            </div>
+            <div className="volume-note"><Activity size={14} /><span>{selected.volume_note}</span></div>
+            <div className="detail-block">
+              <div className="detail-heading">03 · DETECTOR EVIDENCE <span>{selected.evidence?.length || 0} representative event types</span></div>
+              <p className="evidence-explainer">These are the highest-ranked evidence events for this session. A weight is the model's event contribution for the logistic-regression detector, or an event-rarity score for the novelty heuristic; it is not a probability and does not by itself equal the session score.</p>
+              <div className="evidence-explanation-list">{(selected.evidence || []).map((item) => (
+                <article className="evidence-explanation" key={item.ref}>
+                  <span className={`evidence-kind-icon ${item.never_seen ? 'novel' : ''}`}><FileText size={14} /></span>
+                  <div className="evidence-explanation-main">
+                    <strong>{item.event_id || 'Unknown event type'} {item.never_seen && <em>NEVER SEEN IN NORMAL TRAINING DATA</em>}</strong>
+                    <p>{item.message}</p>
+                    <span>{nf.format(item.count)} occurrence{item.count === 1 ? '' : 's'} · evidence weight {Number(item.weight).toFixed(3)}</span>
+                  </div>
+                  <button className="trace-button" onClick={() => onLocateReference(item.ref)} title={`Trace ${item.ref}`}><Search size={12} />Trace line</button>
+                  <code className="evidence-ref">{item.ref}</code>
+                </article>
+              ))}</div>
+              {!selected.evidence?.length && <p className="no-evidence">No representative evidence rows were emitted for this session.</p>}
+            </div>
+            <div className="trace-source"><FileText size={13} /><span>{source?.kind === 'upload' ? `Source: uploaded file ${source.name || 'log file'}; L-number refers to the source file's line.` : `Source: ${source?.event_store || `artifacts/${dataset}/events.csv.gz`}. The reference encodes dataset, session ID, and source line number.`}</span></div>
+          </section>
+        )}
+      </div>
+    </div>
+  )
 }
 
-function ActionsSection({ recommendations, onOpenLog }) {
+function PredictionsSection({ predictions, dataset, onOpenLog }) {
+  return <div className="section-layout"><div className="section-intro"><div><div className="section-overline">FORWARD-LOOKING SIGNALS</div><h2>Risk predictions</h2><p>Predictions are presented with method, horizon, evidence, and confidence context.</p></div><span className="range-pill">{predictions.length} signals</span></div>{dataset === 'HDFS' && <div className="info-banner"><Activity size={16} /> HDFS predictions read each block's early events. Detection uses the completed block.</div>}{predictions.length ? <div className="prediction-grid">{predictions.map((item) => <article className="panel prediction-card" key={item.prediction_id}><div className="prediction-card-top"><span className={`risk-pill ${item.risk_level.toLowerCase()}`}>{item.risk_level} risk</span><span className="prediction-kind">{item.kind?.replaceAll('_', ' ')}</span></div><h3>{item.resource}</h3><div className="prediction-failure">{item.failure_type}</div><div className="prediction-facts"><MiniFact label="Horizon" value={item.horizon} /><MiniFact label="Confidence" value={item.confidence} /></div>{item.risk_score != null && <div className="prediction-score"><span>Model score · not a probability</span><strong>{scoreLabel(item.risk_score)}</strong></div>}{item.factors?.length > 0 && <div className="factor-list">{item.factors.slice(0, 3).map((factor, index) => <div key={index}><span className="factor-dot" />{factor}</div>)}</div>}{item.evidence?.length > 0 && <div className="prediction-evidence"><Terminal size={13} />{item.evidence[0]}</div>}{item.evidence_refs?.length > 0 && <LogRefs refs={item.evidence_refs.slice(0, 3)} onOpen={onOpenLog} />}</article>)}</div> : <EmptyState icon={Activity} title="No prediction signals" text="No prediction was produced for this replay." />}</div>
+}
+
+function ActionsSection({ recommendations, onOpenLog, onOpenTarget }) {
   const priorityClass = (value) => value?.toLowerCase() || 'p3'
-  return <div className="section-layout"><div className="section-intro"><div><div className="section-overline">HUMAN-APPROVED OPERATIONS</div><h2>Recommended actions</h2><p>Evidence-linked guidance only. LogPulse never executes operational commands.</p></div><span className="range-pill">{recommendations.length} recommendations</span></div>{recommendations.length ? <div className="action-list">{recommendations.map((item) => <article className="panel action-card" key={item.recommendation_id}><div className={`priority-block ${priorityClass(item.priority)}`}><span>{item.priority}</span><small>PRIORITY</small></div><div className="action-main"><div className="action-title-row"><h3>{item.action}</h3><span className="approval-pill"><Shield size={12} />{item.needs_human_approval ? 'Approval required' : 'Review before action'}</span></div><p>{item.reason}</p><div className="action-meta"><span>INCIDENT <b>{item.incident_id}</b></span><span>EVIDENCE <b>{item.evidence_strength}</b></span><span>RECOVERY <b>{item.expected_recovery_time}</b></span></div><div className="action-details"><div><strong>Suspected cause</strong><span>{item.suspected_cause}</span></div><div><strong>Verify</strong><span>{item.verification}</span></div></div><div className="evidence-lines">LOG LINES <LogRefs refs={item.evidence_refs} onOpen={onOpenLog} /></div></div><ArrowRight size={16} className="action-arrow" /></article>)}</div> : <EmptyState icon={Zap} title="No action recommended" text="Nothing is above the action thresholds. Continue monitoring this system." />}</div>
+  return (
+    <div className="section-layout">
+      <div className="section-intro"><div><div className="section-overline">HUMAN-APPROVED OPERATIONS</div><h2>Recommended actions</h2><p>Evidence-linked guidance only. LogPulse never executes operational commands.</p></div><span className="range-pill">{recommendations.length} recommendations</span></div>
+      {recommendations.length ? <div className="action-list">{recommendations.map((item) => (
+        <article className="panel action-card" key={item.recommendation_id}>
+          <div className={`priority-block ${priorityClass(item.priority)}`}><span>{item.priority}</span><small>PRIORITY</small></div>
+          <div className="action-main">
+            <div className="action-title-row"><h3>{item.action}</h3><span className="approval-pill"><Shield size={12} />{item.needs_human_approval ? 'Approval required' : 'Review before action'}</span></div>
+            <p>{item.reason}</p>
+            <div className="action-meta"><span>INCIDENT <b>{item.incident_id}</b></span><span>EVIDENCE <b>{item.evidence_strength}</b></span><span>RECOVERY <b>{item.expected_recovery_time}</b></span></div>
+            <div className="action-details"><div><strong>Suspected cause</strong><span>{item.suspected_cause}</span></div><div><strong>Verify</strong><span>{item.verification}</span></div></div>
+            <div className="evidence-lines">LOG LINES <LogRefs refs={item.evidence_refs} onOpen={onOpenLog} /></div>
+          </div>
+          <button className="action-arrow-button" aria-label={`Open evidence for ${item.incident_id}`}
+            title="Open linked incident or prediction" onClick={() => onOpenTarget(item)}>
+            <ArrowRight size={16} />
+          </button>
+        </article>
+      ))}</div> : <EmptyState icon={Zap} title="No action recommended" text="Nothing is above the action thresholds. Continue monitoring this system." />}
+    </div>
+  )
 }
 
 function AdvisorSection({ messages, question, setQuestion, onSubmit, loading }) {

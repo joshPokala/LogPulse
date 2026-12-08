@@ -37,6 +37,12 @@ The original Streamlit dashboard remains available with `streamlit run app.py`.
 
 The trained results are in `artifacts/`, so nothing needs retraining.
 
+## Explainability and traceability
+
+The React dashboard includes an **Explainability** view showing the selected dataset's parser flow, session score versus alert threshold, representative event evidence, novelty markers, and source references. In **Incidents**, the evidence graph connects the matched knowledge-base pattern to flagged sessions and cited event rows. Select a graph node, timeline item, or evidence reference to jump to that session and timestamp in the event stream. In **Recommendations**, the arrow opens its linked incident (or its prediction view when it is preventive).
+
+Root-cause text is a rule-backed hypothesis, not a confirmed diagnosis. Score weights explain ranked event evidence; the session score is not a failure probability. References use `dataset:session_id:Lline_no`; prepared examples point to the source line where retained, while the artifact itself contains normalized event records rather than a copy of the complete raw Loghub file.
+
 Run tests with `pytest -q tests`.
 
 ## Results (held-out test data)

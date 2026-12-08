@@ -137,6 +137,11 @@ class Handler(BaseHTTPRequestHandler):
             "events": events,
             "scenario": scenario,
             "upload_report": upload_report,
+            "source": {
+                "kind": "upload" if upload_text is not None else "prepared",
+                "name": payload.get("filename") if upload_text is not None else None,
+                "event_store": os.path.normpath(os.path.join(ROOT, dataset, "events.csv.gz")),
+            },
             "overview": store.json(dataset, "overview", {}),
             "metrics": store.json(dataset, "metrics", {}),
         })
