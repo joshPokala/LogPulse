@@ -6,20 +6,34 @@ LogPulse replays historical logs and shows what is abnormal, which events are re
 
 **Flow:** logs → anomaly detection → correlation → prediction → recommendation → AI Advisor → dashboard
 
-**Built with:** Python, scikit-learn, LangGraph, Pydantic, Streamlit
+**Built with:** Python, scikit-learn, LangGraph, Pydantic, React, Vite
 
 **Data:** HDFS, BGL, Hadoop and OpenStack logs from [Loghub](https://github.com/logpai/loghub)
 
-## Run
+## Run the React frontend
 
 Python 3.10 or newer.
 
-```
+Start the API adapter from the project root:
+
+```powershell
 python -m venv .venv
-.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
-streamlit run app.py
+python web_api.py
 ```
+
+In a second terminal, start the frontend:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+Open the local URL printed by Vite (normally `http://localhost:5173`). The React UI calls the existing Python pipeline through `web_api.py`; it does not change or retrain any models.
+
+The original Streamlit dashboard remains available with `streamlit run app.py`.
 
 The trained results are in `artifacts/`, so nothing needs retraining.
 

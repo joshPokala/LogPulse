@@ -63,7 +63,8 @@ elif as_of:
     st.info(f"Replay: agents see logs only up to the end of the hour starting {as_of}.")
 (st.success if run["status"].startswith("healthy") else st.warning)(run["status"])
 
-tabs = st.tabs(["Overview", "Incidents", "Predictions", "Actions", "Advisor", "Agent workflow", "Validation"])
+tabs = st.tabs(["Overview", "Incidents", "Predictions", "Actions", "Advisor", "Agent workflow", "Validation",
+               "Playback"])
 
 with tabs[0]:
     o = store.json(ds, "overview")
@@ -187,3 +188,135 @@ with tabs[6]:
             table(["model", "baseline_recent_fatal_count", "gradient_boosting_comparison", "onset_only_model",
                    "onset_only_baseline", "baseline_unseen_event_in_prefix"], m[name])
             st.json({k: m[name][k] for k in ("split", "bands", "prefix_events", "coverage_of_test_anomalies") if k in m[name]})
+
+with tabs[7]:
+    st.subheader("Timestamp playback")
+    if upload:
+        player_events = pd.DataFrame(run.get("events") or [])
+    else:
+        player_events = store.events(ds, sc["id"])
+        if as_of:
+            player_events = player_events[player_events.session_id <= as_of]
+
+    if player_events.empty or not player_events.timestamp.ne("").any():
+        st.info("This replay has no timestamped events to play.")
+    else:
+        player_events = player_events[player_events.timestamp.ne("")].copy()
+        player_events["count"] = pd.to_numeric(player_events["count"], errors="coerce").fillna(1).astype(int)
+        player_events = player_events.sort_values(["timestamp", "session_id", "line_no"], kind="stable")
+        risk_by_session = {a["session_id"]: a for a in run["anomalies"]}
+        player_events["classification"] = player_events.session_id.map(
+            lambda sid: ("Anomaly" if risk_by_session[sid]["alert"] else "Normal")
+            if sid in risk_by_session else "Unscored"
+        )
+        player_events["series"] = player_events.classification.map(
+            {"Anomaly": "Anomaly", "Normal": "Normal", "Unscored": "Unscored"}
+        )
+        timeline = player_events.timestamp.drop_duplicates().tolist()
+
+        player_id = f"{root}:{ds}:{sc['id']}"
+        index_key = f"player_index:{player_id}"
+        playing_key = f"player_playing:{player_id}"
+        seek_key = f"player_seek:{player_id}"
+        if st.session_state.get("player_id") != player_id:
+            st.session_state["player_id"] = player_id
+            st.session_state[index_key] = 0
+            st.session_state[playing_key] = False
+            st.session_state[seek_key] = 0
+        st.caption("Each session keeps LogPulse's existing anomaly classification; timestamps show the event volume as it arrives.")
+
+        @st.fragment(run_every="1s")
+        def render_player():
+            index = st.session_state[index_key]
+            if st.session_state[playing_key]:
+                if index + 1 < len(timeline):
+                    index += 1
+                    st.session_state[index_key] = index
+                    st.session_state[seek_key] = index
+                else:
+                    st.session_state[playing_key] = False
+
+            controls = st.columns(3)
+            if controls[0].button("Previous", disabled=index == 0, key=f"player_prev:{player_id}"):
+                index = max(0, index - 1)
+                st.session_state[index_key] = index
+                st.session_state[seek_key] = index
+            if controls[1].button("Pause" if st.session_state[playing_key] else "Play",
+                                  key=f"player_toggle:{player_id}"):
+                if st.session_state[playing_key]:
+                    st.session_state[playing_key] = False
+                else:
+                    if index >= len(timeline) - 1:
+                        index = 0
+                        st.session_state[index_key] = index
+                        st.session_state[seek_key] = index
+                    st.session_state[playing_key] = True
+            if controls[2].button("Next", disabled=index >= len(timeline) - 1,
+                                  key=f"player_next:{player_id}"):
+                index = min(len(timeline) - 1, index + 1)
+                st.session_state[index_key] = index
+                st.session_state[seek_key] = index
+
+            selected = st.slider("Timestamp", 0, len(timeline) - 1, key=seek_key)
+            st.session_state[index_key] = selected
+            timestamp = timeline[selected]
+            current = player_events[player_events.timestamp == timestamp]
+            current_sessions = set(current.session_id)
+            normal_count = int(current.loc[current.classification == "Normal", "count"].sum())
+            anomaly_count = int(current.loc[current.classification == "Anomaly", "count"].sum())
+            unscored_count = int(current.loc[current.classification == "Unscored", "count"].sum())
+
+            st.caption(f"Timestamp {selected + 1} of {len(timeline)}")
+            metrics = st.columns(4)
+            metrics[0].metric("Timestamp", timestamp)
+            metrics[1].metric("Normal logs", f"{normal_count:,}")
+            metrics[2].metric("Anomaly logs", f"{anomaly_count:,}")
+            metrics[3].metric("Sessions", f"{current.session_id.nunique():,}")
+
+            chart = (player_events.groupby(["timestamp", "series"], sort=True)["count"].sum()
+                     .unstack(fill_value=0).reindex(columns=["Normal", "Anomaly", "Unscored"], fill_value=0))
+            st.line_chart(chart, y=["Normal", "Anomaly", "Unscored"])
+            if unscored_count:
+                st.caption(f"{unscored_count:,} log(s) belong to sessions without a completed anomaly score.")
+
+            st.markdown("**Events at this timestamp**")
+            event_columns = ["timestamp", "session_id", "classification", "component", "level",
+                             "event_id", "message", "count", "resource_id"]
+            st.dataframe(current[event_columns].head(100), hide_index=True)
+            if len(current) > 100:
+                st.caption(f"Showing 100 of {len(current):,} event rows at this timestamp.")
+
+            current_incidents = [i for i in run["incidents"] if current_sessions.intersection(i["sessions"])]
+            current_incident_ids = {i["incident_id"] for i in current_incidents}
+            current_resources = set(current.resource_id) - {""}
+            current_predictions = [
+                p for p in run["predictions"]
+                if p.get("incident_id") in current_incident_ids or p["resource"] in current_resources
+            ]
+            current_recommendations = [
+                r for r in run["recommendations"] if r["incident_id"] in current_incident_ids
+            ]
+            summary_cols = st.columns(3)
+            summary_cols[0].metric("Related incidents", len(current_incidents))
+            summary_cols[1].metric("Related predictions", len(current_predictions))
+            summary_cols[2].metric("Related actions", len(current_recommendations))
+            if current_incidents:
+                st.markdown("**Incidents**")
+                st.dataframe(pd.DataFrame([{
+                    "incident": i["incident_id"], "pattern": i["pattern"],
+                    "correlation": i["correlation_strength"], "sessions": len(i["sessions"]),
+                    "hypotheses": "; ".join(i["hypotheses"][:2])
+                } for i in current_incidents]), hide_index=True)
+            if current_predictions:
+                st.markdown("**Predictions**")
+                st.dataframe(pd.DataFrame([{
+                    "resource": p["resource"], "risk": p["risk_level"], "what": p["failure_type"],
+                    "horizon": p["horizon"], "confidence": p["confidence"]
+                } for p in current_predictions]), hide_index=True)
+            if current_recommendations:
+                st.markdown("**Recommended actions**")
+                st.dataframe(pd.DataFrame([{
+                    "priority": r["priority"], "action": r["action"], "reason": r["reason"]
+                } for r in current_recommendations]), hide_index=True)
+
+        render_player()
