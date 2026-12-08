@@ -1,0 +1,13 @@
+{
+ "dataset": "BGL",
+ "unit": "1-hour window",
+ "lines": 4713493,
+ "sessions": 3619,
+ "alerts": 617,
+ "test_sessions": 1086,
+ "test_alerts": 129,
+ "high": 617,
+ "medium": 7,
+ "low": 2995,
+ "note": "Hardware/infrastructure logs (BlueGene/L)"
+}

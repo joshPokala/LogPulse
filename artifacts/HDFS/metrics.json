@@ -1,0 +1,88 @@
+{
+ "detector": {
+  "n": 172519,
+  "positives": 3723,
+  "alerts": 3715,
+  "precision": 0.9983849259757739,
+  "recall": 0.9962395917271017,
+  "f1": 0.9973111051357892,
+  "pr_auc": 0.9981913211335307,
+  "roc_auc": 0.9991885348850769,
+  "base_rate": 0.02158023174259067
+ },
+ "novelty_baseline": {
+  "n": 172519,
+  "positives": 3723,
+  "alerts": 3535,
+  "precision": 0.8608203677510609,
+  "recall": 0.817351598173516,
+  "f1": 0.8385230090934142,
+  "pr_auc": 0.8079359603571364,
+  "roc_auc": 0.9064437834888666,
+  "base_rate": 0.02158023174259067
+ },
+ "bands": {
+  "High": {
+   "n": 3715,
+   "hits": 3709
+  },
+  "Medium": {
+   "n": 0,
+   "hits": 0
+  },
+  "Low": {
+   "n": 168804,
+   "hits": 14
+  }
+ },
+ "early": {
+  "prefix_events": 12,
+  "model": {
+   "n": 171022,
+   "positives": 2226,
+   "alerts": 727,
+   "precision": 0.5378266850068776,
+   "recall": 0.17565139263252472,
+   "f1": 0.2648154419234677,
+   "pr_auc": 0.19557016184696033,
+   "roc_auc": 0.6223402638084511,
+   "base_rate": 0.013015869303364479
+  },
+  "baseline_unseen_event_in_prefix": {
+   "n": 171022,
+   "positives": 2226,
+   "alerts": 215,
+   "precision": 1.0,
+   "recall": 0.09658580413297395,
+   "f1": 0.17615731257681277,
+   "pr_auc": 0.10834452523318328,
+   "roc_auc": 0.548292902066487,
+   "base_rate": 0.013015869303364479
+  },
+  "coverage_of_test_anomalies": 0.5979049153908138,
+  "bands": {
+   "High": {
+    "n": 727,
+    "hits": 391
+   },
+   "Medium": {
+    "n": 154016,
+    "hits": 1637
+   },
+   "Low": {
+    "n": 16279,
+    "hits": 198
+   }
+  },
+  "verdict": "beats the baseline on held-out data"
+ },
+ "demo_template_match": {
+  "rows": 2861,
+  "unmatched": 0
+ },
+ "parity": {
+  "sessions": 65,
+  "max_abs_diff": 4.472184833315129e-05,
+  "mismatched": 0
+ }
+}

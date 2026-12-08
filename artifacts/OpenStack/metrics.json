@@ -1,0 +1,54 @@
+{
+ "detector": {
+  "n": 634,
+  "positives": 2,
+  "alerts": 2,
+  "precision": 0.0,
+  "recall": 0.0,
+  "f1": 0.0,
+  "pr_auc": 0.00315955766192733,
+  "roc_auc": 0.4865506329113924,
+  "base_rate": 0.0031545741324921135
+ },
+ "novelty_baseline": {
+  "n": 634,
+  "positives": 2,
+  "alerts": 2,
+  "precision": 0.0,
+  "recall": 0.0,
+  "f1": 0.0,
+  "pr_auc": 0.00315955766192733,
+  "roc_auc": 0.4865506329113924,
+  "base_rate": 0.0031545741324921135
+ },
+ "severity_rule": {
+  "n": 634,
+  "positives": 2,
+  "alerts": 0,
+  "precision": 0.0,
+  "recall": 0.0,
+  "f1": 0.0,
+  "pr_auc": 0.0031545741324921135,
+  "roc_auc": 0.5,
+  "base_rate": 0.0031545741324921135
+ },
+ "bands": {
+  "High": {
+   "n": 2,
+   "hits": 0
+  },
+  "Medium": {
+   "n": 16,
+   "hits": 0
+  },
+  "Low": {
+   "n": 616,
+   "hits": 2
+  }
+ },
+ "parity": {
+  "sessions": 6,
+  "max_abs_diff": 3.461115427072503e-05,
+  "mismatched": 0
+ }
+}

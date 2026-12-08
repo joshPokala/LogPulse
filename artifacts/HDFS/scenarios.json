@@ -1,0 +1,32 @@
+[
+ {
+  "id": "failure_burst",
+  "title": "Burst of flagged blocks (known failures)",
+  "how_selected": "busiest 10-minute window of test alerts"
+ },
+ {
+  "id": "known_failure",
+  "title": "Known failed blocks",
+  "how_selected": "highest scoring truly failed test blocks"
+ },
+ {
+  "id": "normal_spike",
+  "title": "Large but normal blocks",
+  "how_selected": "longest truly normal, unflagged test blocks"
+ },
+ {
+  "id": "false_alarm",
+  "title": "False alarms (shown on purpose)",
+  "how_selected": "highest scoring normal test blocks"
+ },
+ {
+  "id": "missed",
+  "title": "Missed failures (shown on purpose)",
+  "how_selected": "failed test blocks the detector missed"
+ },
+ {
+  "id": "early_warning",
+  "title": "Flagged early, before the block finished",
+  "how_selected": "failed test blocks rated High from the first k events"
+ }
+]

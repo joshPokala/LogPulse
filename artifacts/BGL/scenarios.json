@@ -1,0 +1,37 @@
+[
+ {
+  "id": "known_failure",
+  "title": "Known failure (alert-tagged hour)",
+  "how_selected": "highest detector score among truly failing test hours",
+  "start": "2005-11-16 13:00:00",
+  "as_of": "2005-11-17 12:00:00"
+ },
+ {
+  "id": "early_warning",
+  "title": "Early warning before a failure",
+  "how_selected": "High forecast, no alert-tagged line in previous 6h, failure followed",
+  "start": "2005-11-06 15:00:00",
+  "as_of": "2005-11-07 14:00:00"
+ },
+ {
+  "id": "warning_persisting",
+  "title": "Forecast during ongoing trouble",
+  "how_selected": "High forecast with failures already in the recent past",
+  "start": "2005-12-02 18:00:00",
+  "as_of": "2005-12-03 17:00:00"
+ },
+ {
+  "id": "false_alarm",
+  "title": "False alarm (shown on purpose)",
+  "how_selected": "High forecast, nothing followed",
+  "start": "2005-12-05 18:00:00",
+  "as_of": "2005-12-06 17:00:00"
+ },
+ {
+  "id": "normal_spike",
+  "title": "Normal volume spike (should stay quiet)",
+  "how_selected": "busiest test hour that is truly normal and not flagged",
+  "start": "2005-11-30 15:00:00",
+  "as_of": "2005-12-01 14:00:00"
+ }
+]

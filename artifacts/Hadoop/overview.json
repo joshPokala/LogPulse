@@ -1,0 +1,13 @@
+{
+ "dataset": "Hadoop",
+ "unit": "container log",
+ "lines": 393433,
+ "sessions": 978,
+ "alerts": 105,
+ "test_sessions": 421,
+ "test_alerts": 56,
+ "high": 105,
+ "medium": 0,
+ "low": 873,
+ "note": "Job logs; labels are per job and mostly anomalous - side check only"
+}

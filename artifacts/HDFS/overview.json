@@ -1,0 +1,13 @@
+{
+ "dataset": "HDFS",
+ "unit": "data block",
+ "lines": 11175629,
+ "sessions": 575061,
+ "alerts": 17132,
+ "test_sessions": 172519,
+ "test_alerts": 3715,
+ "high": 17132,
+ "medium": 29,
+ "low": 557900,
+ "note": "Distributed storage logs"
+}

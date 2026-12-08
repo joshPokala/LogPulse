@@ -1,0 +1,13 @@
+{
+ "dataset": "OpenStack",
+ "unit": "VM instance",
+ "lines": 51553,
+ "sessions": 2069,
+ "alerts": 4,
+ "test_sessions": 634,
+ "test_alerts": 2,
+ "high": 4,
+ "medium": 65,
+ "low": 2000,
+ "note": "Only 4 labelled anomalies - pipeline check, accuracy cannot be judged"
+}

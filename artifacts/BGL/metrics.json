@@ -1,0 +1,132 @@
+{
+ "detector": {
+  "n": 1086,
+  "positives": 175,
+  "alerts": 129,
+  "precision": 0.9534883720930233,
+  "recall": 0.7028571428571428,
+  "f1": 0.8092105263157895,
+  "pr_auc": 0.9326480151131102,
+  "roc_auc": 0.9767947310647639,
+  "base_rate": 0.16114180478821363
+ },
+ "novelty_baseline": {
+  "n": 1086,
+  "positives": 175,
+  "alerts": 798,
+  "precision": 0.21929824561403508,
+  "recall": 1.0,
+  "f1": 0.3597122302158273,
+  "pr_auc": 0.21929824561403508,
+  "roc_auc": 0.6580680570801317,
+  "base_rate": 0.16114180478821363
+ },
+ "severity_rule": {
+  "n": 1086,
+  "positives": 175,
+  "alerts": 267,
+  "precision": 0.6554307116104869,
+  "recall": 1.0,
+  "f1": 0.7918552036199095,
+  "pr_auc": 0.6189965488050433,
+  "roc_auc": 0.9454477026815117,
+  "base_rate": 0.16114180478821363
+ },
+ "bands": {
+  "High": {
+   "n": 129,
+   "hits": 123
+  },
+  "Medium": {
+   "n": 5,
+   "hits": 5
+  },
+  "Low": {
+   "n": 952,
+   "hits": 47
+  }
+ },
+ "forecast": {
+  "model": {
+   "n": 1083,
+   "positives": 462,
+   "alerts": 1002,
+   "precision": 0.4221556886227545,
+   "recall": 0.9155844155844156,
+   "f1": 0.5778688524590164,
+   "pr_auc": 0.4759355689926167,
+   "roc_auc": 0.5582324277976453,
+   "base_rate": 0.4265927977839335
+  },
+  "baseline_recent_fatal_count": {
+   "n": 1083,
+   "positives": 462,
+   "alerts": 1083,
+   "precision": 0.4265927977839335,
+   "recall": 1.0,
+   "f1": 0.5980582524271845,
+   "pr_auc": 0.4475072154495867,
+   "roc_auc": 0.5610260646492531,
+   "base_rate": 0.4265927977839335
+  },
+  "gradient_boosting_comparison": {
+   "n": 1083,
+   "positives": 462,
+   "alerts": 1024,
+   "precision": 0.435546875,
+   "recall": 0.9653679653679653,
+   "f1": 0.6002691790040376,
+   "pr_auc": 0.4239935421811628,
+   "roc_auc": 0.5128510780684694,
+   "base_rate": 0.4265927977839335
+  },
+  "onset_only_model": {
+   "n": 580,
+   "positives": 209,
+   "alerts": 505,
+   "precision": 0.3445544554455445,
+   "recall": 0.8325358851674641,
+   "f1": 0.48739495798319327,
+   "pr_auc": 0.4183158916750165,
+   "roc_auc": 0.5467055288306529,
+   "base_rate": 0.3603448275862069
+  },
+  "onset_only_baseline": {
+   "n": 580,
+   "positives": 209,
+   "alerts": 580,
+   "precision": 0.3603448275862069,
+   "recall": 1.0,
+   "f1": 0.5297845373891001,
+   "pr_auc": 0.37668504038007583,
+   "roc_auc": 0.5304491933091734,
+   "base_rate": 0.3603448275862069
+  },
+  "bands": {
+   "High": {
+    "n": 1002,
+    "hits": 423
+   },
+   "Medium": {
+    "n": 36,
+    "hits": 16
+   },
+   "Low": {
+    "n": 45,
+    "hits": 23
+   }
+  },
+  "split": {
+   "train_hours": 2155,
+   "val_hours": 356,
+   "test_hours": 1083,
+   "embargo_hours": 6
+  },
+  "verdict": "does NOT clearly beat the baseline - treat as experimental"
+ },
+ "parity": {
+  "sessions": 118,
+  "max_abs_diff": 4.989548140161941e-05,
+  "mismatched": 0
+ }
+}

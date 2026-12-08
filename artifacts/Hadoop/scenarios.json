@@ -1,0 +1,12 @@
+[
+ {
+  "id": "one_job",
+  "title": "All containers of the most suspicious job",
+  "how_selected": "job of the highest scoring test container"
+ },
+ {
+  "id": "top_alerts",
+  "title": "Most unusual sessions",
+  "how_selected": "highest scores in the test set"
+ }
+]
